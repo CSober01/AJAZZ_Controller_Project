@@ -215,7 +215,9 @@ class MainWindowMixin(object):
                     values, outputs = payload
                     for key in INPUTS:
                         self.live_vars[key].set(f"{values[key] * 100:5.1f}%")
-                        getattr(self, f"bar_{key}")["value"] = values[key] * 100
+                        bar = getattr(self, f"bar_{key}", None)
+                        if bar is not None and bar.winfo_exists():
+                            bar["value"] = values[key] * 100
 
                     self.axis_vars["LX"].set(f"{outputs['LS'][0]:+.2f}")
                     self.axis_vars["LY"].set(f"{outputs['LS'][1]:+.2f}")

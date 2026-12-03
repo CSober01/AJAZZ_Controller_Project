@@ -148,15 +148,15 @@ class DashboardMixin(object):
         self.scan_status_var.trace_add("write", self._on_scan_status_changed)
         self._hide_scan_progress()
 
-        visual_card = ttk.LabelFrame(tab, text="Virtual Xbox Controller", style="Card.TLabelframe")
+        visual_card = ttk.LabelFrame(tab, text="Live Input Visualizer", style="Card.TLabelframe")
         self.visual_card = visual_card
         visual_card.pack(fill="both", expand=True)
 
         self.controller_canvas = tk.Canvas(
             visual_card,
-            height=280,
+            height=520,
             width=1,
-            background="#111827",
+            background="#0B1220",
             highlightthickness=0,
             bd=0,
         )
@@ -403,6 +403,7 @@ class DashboardMixin(object):
         }
 
     def _redraw_controller(self):
+        """Render the mapped gamepad output as a compact live input dashboard."""
         self._controller_redraw_pending = False
         canvas = getattr(self, "controller_canvas", None)
         if canvas is None or not canvas.winfo_exists():
@@ -411,131 +412,153 @@ class DashboardMixin(object):
         canvas.delete("all")
         width = max(canvas.winfo_width(), 1)
         height = max(canvas.winfo_height(), 1)
-        scale = min(width / 900.0, height / 320.0)
-        offset_x = (width - 900.0 * scale) / 2.0
-        offset_y = (height - 320.0 * scale) / 2.0
-        scale_x = scale
-        scale_y = scale
+        scale = min(width / 1000.0, height / 520.0)
+        offset_x = (width - 1000.0 * scale) / 2.0
+        offset_y = (height - 520.0 * scale) / 2.0
 
-        def point(x, y):
-            return offset_x + x * scale_x, offset_y + y * scale_y
+        def p(x, y):
+            return offset_x + x * scale, offset_y + y * scale
 
-        def oval(cx, cy, radius, fill, outline="#64748B", line=2):
-            x, y = point(cx, cy)
-            rx = radius * scale_x
-            ry = radius * scale_y
-            return canvas.create_oval(
-                x - rx, y - ry, x + rx, y + ry,
-                fill=fill, outline=outline, width=line,
-            )
+        def font(size, bold=False):
+            return ("Segoe UI", max(7, int(size * scale)), "bold" if bold else "normal")
 
-        def label(x, y, text, color="#E5E7EB", size=10, bold=True):
-            px, py = point(x, y)
+        def text(x, y, value, color="#DCE7F5", size=10, bold=False, anchor="center"):
+            px, py = p(x, y)
             canvas.create_text(
-                px, py, text=text, fill=color,
-                font=("Segoe UI", size, "bold" if bold else "normal"),
+                px, py, text=value, fill=color, font=font(size, bold), anchor=anchor
             )
+
+        def rect(x1, y1, x2, y2, fill, outline="", line=1):
+            ax, ay = p(x1, y1)
+            bx, by = p(x2, y2)
+            canvas.create_rectangle(
+                ax, ay, bx, by, fill=fill, outline=outline, width=max(1, line * scale)
+            )
+
+        def line(x1, y1, x2, y2, color="#334155", thickness=1, dash=None):
+            ax, ay = p(x1, y1)
+            bx, by = p(x2, y2)
+            canvas.create_line(
+                ax, ay, bx, by, fill=color,
+                width=max(1, thickness * scale), dash=dash
+            )
+
+        def circle(cx, cy, radius, fill="", outline="#475569", thickness=1):
+            x, y = p(cx, cy)
+            r = radius * scale
+            canvas.create_oval(
+                x-r, y-r, x+r, y+r, fill=fill, outline=outline,
+                width=max(1, thickness * scale)
+            )
+
+        def panel(x1, y1, x2, y2, title, subtitle=None):
+            rect(x1, y1, x2, y2, "#111C2D", "#26364B", 1)
+            text(x1 + 18, y1 + 18, title, "#E6EDF7", 11, True, "w")
+            if subtitle:
+                text(x1 + 18, y1 + 38, subtitle, "#8293AA", 8, False, "w")
 
         mapping = self._active_profile_mapping()
-        used_outputs = set(mapping.values())
-        active_outputs = set()
+        output_values = {}
         for key, output in mapping.items():
-            if self._read_input(key) >= 0.5:
-                active_outputs.add(output)
+            output_values[output] = max(
+                output_values.get(output, 0.0), self._read_input(key)
+            )
 
-        # Controller shell.
-        shell = [
-            150, 92, 250, 64, 650, 64, 750, 92,
-            830, 150, 870, 250, 820, 285, 750, 218,
-            150, 218, 80, 285, 30, 250, 70, 150,
-        ]
-        coords = []
-        for index in range(0, len(shell), 2):
-            coords.extend(point(shell[index], shell[index + 1]))
-        canvas.create_polygon(
-            *coords,
-            smooth=True,
-            splinesteps=24,
-            fill="#263449",
-            outline="#64748B",
-            width=3,
+        # Header status
+        text(34, 25, "VIRTUAL XINPUT OUTPUT", "#8FA4BE", 9, True, "w")
+        text(966, 25, self.selected_profile.get().upper(), "#60A5FA", 9, True, "e")
+
+        # Left and right stick telemetry
+        stick_specs = (
+            ("LEFT STICK", "LX", "LY", 32, 330, self.left_stick_status_var.get().endswith("ON")),
+            ("RIGHT STICK", "RX", "RY", 352, 650, self.right_stick_status_var.get().endswith("ON")),
         )
+        for title, axis_x, axis_y, x1, x2, enabled in stick_specs:
+            panel(x1, 58, x2, 330, title, "POSITION / NORMALIZED AXES")
+            cx = (x1 + x2) / 2
+            cy = 207
+            radius = 82
+            state_color = "#34D399" if enabled else "#64748B"
+            text(x2 - 18, 77, "ACTIVE" if enabled else "DISABLED",
+                 state_color, 8, True, "e")
 
-        # Shoulder controls and triggers.
-        for name, output, cx in (("LB", "LB", 270), ("RB", "RB", 630)):
-            is_used = output in used_outputs
-            is_active = output in active_outputs
-            fill = "#22C55E" if is_active else "#475569" if is_used else "#1F2937"
-            oval(cx, 102, 22, fill)
-            label(cx, 102, name, "#FFFFFF" if is_used else "#9CA3AF", 9)
-            label(cx, 76, "READY" if is_used else "OFF",
-                  "#86EFAC" if is_used else "#9CA3AF", 8)
+            # Grid and crosshair
+            circle(cx, cy, radius, "#0B1422", "#53657D", 2)
+            circle(cx, cy, radius * 0.66, "", "#26384E", 1)
+            circle(cx, cy, radius * 0.33, "", "#26384E", 1)
+            line(cx - radius, cy, cx + radius, cy, "#3A4A60", 1)
+            line(cx, cy - radius, cx, cy + radius, "#3A4A60", 1)
 
-        for name, output, cx in (("LT", "LT", 390), ("RT", "RT", 510)):
-            is_used = output in used_outputs
-            value = self._read_axis(name) if is_used else 0.0
-            label(cx, 91, f"{name} {'ON' if is_used else 'OFF'}", "#E5E7EB", 9)
-            x1, y1 = point(cx - 38, 112)
-            x2, y2 = point(cx + 38, 122)
-            canvas.create_rectangle(x1, y1, x2, y2, fill="#111827", outline="#64748B")
-            if is_used and value > 0:
-                fill_x = x1 + (x2 - x1) * value
-                canvas.create_rectangle(x1, y1, fill_x, y2, fill="#22C55E", outline="")
-            label(cx, 137, f"{value * 100:3.0f}%" if is_used else "OFF",
-                  "#86EFAC" if is_used else "#9CA3AF", 8)
+            raw_x = self._read_axis(axis_x) if enabled else 0.0
+            raw_y = self._read_axis(axis_y) if enabled else 0.0
+            knob_x = cx + max(-1.0, min(1.0, raw_x)) * radius
+            knob_y = cy - max(-1.0, min(1.0, raw_y)) * radius
 
-        # Left and right analog sticks.
-        for title, axis_x, axis_y, cx, output_prefix, enabled in (
-            ("LEFT STICK", "LX", "LY", 335, "LS_", self.left_stick_status_var.get().endswith("ON")),
-            ("RIGHT STICK", "RX", "RY", 565, "RS_", self.right_stick_status_var.get().endswith("ON")),
-        ):
-            cy = 205
-            state = "ON" if enabled else "OFF"
-            color = "#22C55E" if enabled else "#64748B"
-            label(cx, 151, f"{title} · {state}", color, 9)
-            oval(cx, cy, 49, "#111827", outline="#94A3B8", line=2)
-            oval(cx, cy, 31, "#1F2937", outline="#475569", line=1)
-            dx = self._read_axis(axis_x) * 27 if enabled else 0.0
-            dy = -self._read_axis(axis_y) * 27 if enabled else 0.0
-            oval(cx + dx, cy + dy, 14, "#22C55E" if enabled else "#64748B",
-                 outline="#D1D5DB", line=1)
-            label(cx, 267, f"X {self._read_axis(axis_x):+.2f}  Y {self._read_axis(axis_y):+.2f}"
-                  if enabled else "OFF", "#E5E7EB" if enabled else "#9CA3AF", 8, False)
+            # Direction labels make the axis orientation explicit.
+            text(cx, cy - radius - 13, "UP", "#71839A", 7, True)
+            text(cx, cy + radius + 13, "DOWN", "#71839A", 7, True)
+            text(cx - radius - 16, cy, "L", "#71839A", 7, True)
+            text(cx + radius + 16, cy, "R", "#71839A", 7, True)
 
-        # D-pad is shown as OFF because this build does not map D-pad outputs.
-        dpad_x, dpad_y = point(150, 190)
-        dpad_w = 18 * scale_x
-        dpad_h = 18 * scale_y
-        canvas.create_rectangle(
-            dpad_x - dpad_w / 2, dpad_y - dpad_h * 1.5,
-            dpad_x + dpad_w / 2, dpad_y + dpad_h * 1.5,
-            fill="#475569", outline="#94A3B8",
+            circle(knob_x, knob_y, 12, "#34D399" if enabled else "#475569",
+                   "#D1FAE5" if enabled else "#64748B", 2)
+            text(cx, 315, f"X {raw_x:+.2f}     Y {raw_y:+.2f}",
+                 "#C9D7E8" if enabled else "#718096", 9, True)
+
+        # Trigger meters and button outputs
+        panel(672, 58, 968, 330, "BUTTONS & TRIGGERS", "LIVE MAPPED OUTPUTS")
+        for index, trigger in enumerate(("LT", "RT")):
+            y = 112 + index * 58
+            mapped = trigger in mapping.values()
+            value = self._read_axis(trigger) if mapped else 0.0
+            text(694, y, trigger, "#DCE7F5" if mapped else "#718096", 9, True, "w")
+            rect(730, y - 7, 930, y + 7, "#202D40", "#34465D", 1)
+            if mapped and value > 0:
+                rect(731, y - 6, 731 + 198 * max(0.0, min(1.0, value)), y + 6,
+                     "#38BDF8", "", 0)
+            text(946, y, f"{value * 100:3.0f}%" if mapped else "OFF",
+                 "#A9C4DE" if mapped else "#64748B", 8, True, "e")
+
+        button_names = ("LB", "RB", "A", "B", "X", "Y")
+        button_positions = (
+            (720, 226), (820, 226), (920, 226),
+            (720, 274), (820, 274), (920, 274),
         )
-        canvas.create_rectangle(
-            dpad_x - dpad_w * 1.5, dpad_y - dpad_h / 2,
-            dpad_x + dpad_w * 1.5, dpad_y + dpad_h / 2,
-            fill="#475569", outline="#94A3B8",
-        )
-        label(150, 247, "D-PAD · OFF", "#9CA3AF", 8)
+        for name, (cx, cy) in zip(button_names, button_positions):
+            mapped = name in mapping.values()
+            active = output_values.get(name, 0.0) >= 0.5
+            fill = "#16A34A" if active else "#26364B" if mapped else "#172233"
+            outline = "#86EFAC" if active else "#52657D" if mapped else "#344155"
+            circle(cx, cy, 15, fill, outline, 1)
+            text(cx, cy, name, "#F0FDF4" if active else "#C9D7E8" if mapped else "#718096",
+                 8, True)
+            text(cx, cy + 25, "ON" if active else "READY" if mapped else "OFF",
+                 "#86EFAC" if active else "#8FA4BE" if mapped else "#64748B", 7, True)
 
-        # ABXY face buttons. Unmapped controls explicitly remain OFF.
-        face_buttons = (
-            ("Y", 750, 158),
-            ("X", 710, 198),
-            ("B", 790, 198),
-            ("A", 750, 238),
-        )
-        for name, cx, cy in face_buttons:
-            is_used = name in used_outputs
-            is_active = name in active_outputs
-            fill = "#22C55E" if is_active else "#475569" if is_used else "#1F2937"
-            oval(cx, cy, 17, fill, outline="#94A3B8", line=1)
-            label(cx, cy, name, "#FFFFFF" if is_used else "#9CA3AF", 10)
-            label(cx, cy + 27, "READY" if is_used else "OFF",
-                  "#86EFAC" if is_used else "#9CA3AF", 7)
+        # Physical keyboard analog travel, shown separately from mapped output.
+        text(34, 365, "KEY INPUT LEVEL", "#8FA4BE", 9, True, "w")
+        text(966, 365, "0–100% ANALOG TRAVEL", "#647D99", 8, False, "e")
+        key_order = ("W", "S", "A", "D", "UP", "DOWN", "LEFT", "RIGHT")
+        key_labels = {"UP": "↑ UP", "DOWN": "↓ DOWN", "LEFT": "← LEFT", "RIGHT": "→ RIGHT"}
+        for index, key in enumerate(key_order):
+            col = index % 4
+            row = index // 4
+            x1 = 32 + col * 236
+            y1 = 386 + row * 60
+            value = self._read_input(key)
+            active = value > 0.01
+            label = key_labels.get(key, key)
+            text(x1, y1 + 8, label, "#E2EAF4" if active else "#91A1B5",
+                 9, True, "w")
+            text(x1 + 210, y1 + 8, f"{value * 100:4.0f}%",
+                 "#6EE7B7" if active else "#718096", 8, True, "e")
+            rect(x1, y1 + 20, x1 + 210, y1 + 31, "#1D2A3B", "#2B3C52", 1)
+            if value > 0:
+                rect(x1 + 1, y1 + 21, x1 + 1 + 208 * max(0.0, min(1.0, value)),
+                     y1 + 30, "#34D399" if active else "#64748B", "", 0)
 
-        label(450, 295, "Mapped controls show READY · active inputs highlight green · unused controls show OFF",
-              "#94A3B8", 8, False)
+        text(500, 510, "Stick dots show the actual virtual axis position • Key bars show analog switch travel",
+             "#71839A", 8, False)
 
     def _live_row(self, parent, key):
         row = ttk.Frame(parent, padding=(8, 4))
