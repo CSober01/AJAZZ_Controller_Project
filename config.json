@@ -1,0 +1,57 @@
+{
+    "active_profile": "Dual Stick",
+    "profiles": {
+        "Dual Stick": {
+            "W": "LS_Y+",
+            "S": "LS_Y-",
+            "A": "LS_X-",
+            "D": "LS_X+",
+            "UP": "RS_Y+",
+            "DOWN": "RS_Y-",
+            "LEFT": "RS_X-",
+            "RIGHT": "RS_X+"
+        },
+        "Flight": {
+            "W": "RT",
+            "S": "LT",
+            "A": "LB",
+            "D": "RB",
+            "UP": "LS_Y+",
+            "DOWN": "LS_Y-",
+            "LEFT": "LS_X-",
+            "RIGHT": "LS_X+"
+        },
+        "Driving": {
+            "W": "RT",
+            "S": "LT",
+            "A": "LS_X-",
+            "D": "LS_X+",
+            "UP": "RS_Y+",
+            "DOWN": "RS_Y-",
+            "LEFT": "RS_X-",
+            "RIGHT": "RS_X+"
+        }
+    },
+    "enabled_groups": {
+        "wasd": true,
+        "arrows": true
+    },
+    "analog_sensitivity": 50,
+    "key_sensors": {},
+    "blocked_scan_codes": {
+        "W": 17,
+        "S": 31,
+        "A": 30,
+        "D": 32,
+        "UP": 72,
+        "DOWN": 80,
+        "LEFT": 75,
+        "RIGHT": 77
+    },
+    "sensor_device": {
+        "vid": 1046,
+        "pid": 29554,
+        "usage_page": 65307,
+        "usage": 145
+    }
+}
