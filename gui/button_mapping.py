@@ -73,37 +73,61 @@ class ButtonMappingMixin(object):
         ttk.Button(buttons, text="Save Mapping", command=self._save_mapping).pack(side="left")
         ttk.Button(buttons, text="Reset Profile", command=self._reset_profile).pack(side="left", padx=8)
 
-        sensitivity = ttk.LabelFrame(tab, text="Analog Sensitivity · Smooth", style="Card.TLabelframe")
+        # Use classic Tk Scale to ensure the track and slider thumb remain visible
+        # regardless of the active ttk theme.
+        sensitivity = ttk.LabelFrame(
+            tab,
+            text="Analog Sensitivity · Smooth",
+            style="Card.TLabelframe"
+        )
         sensitivity.pack(fill="x", pady=(4, 10))
-        ttk.Label(sensitivity, text="1 = slowest / deepest press  ·  100 = fastest / shortest press").pack(anchor="w")
+
+        ttk.Label(
+            sensitivity,
+            text="1 = slowest / deepest press  ·  100 = fastest / shortest press"
+        ).pack(anchor="w", padx=8, pady=(6, 4))
+
         sensitivity_row = ttk.Frame(sensitivity)
-        sensitivity_row.pack(fill="x", pady=(6, 0))
-        # Sensitivity value label
+        sensitivity_row.pack(fill="x", padx=8, pady=4)
+
         self.sensitivity_value_label = ttk.Label(
             sensitivity_row,
             text=f"{int(self.sensitivity_var.get()):3d}",
-            width=6
+            width=5,
+            anchor="e"
         )
-        self.sensitivity_value_label.pack(side="right")
+        self.sensitivity_value_label.pack(side="right", padx=(10, 0))
 
-        # Sensitivity slider
-        self.sensitivity_scale = ttk.Scale(
+        self.sensitivity_scale = tk.Scale(
             sensitivity_row,
             from_=1,
             to=100,
             orient="horizontal",
+            resolution=1,
+            showvalue=False,
+            highlightthickness=0,
+            bd=0,
+            relief="flat",
+            troughcolor="#B8B8B8",
+            activebackground="#357ABD",
+            bg="#E0E0E0",
+            fg="#202020",
+            sliderrelief="raised",
+            sliderlength=22,
             command=self._on_sensitivity_changed
         )
         self.sensitivity_scale.pack(
             side="left",
             fill="x",
-            expand=True,
-            padx=(0, 12)
+            expand=True
         )
-
         self.sensitivity_scale.set(self.sensitivity_var.get())
 
-        ttk.Button(sensitivity, text="Save Sensitivity", command=self._save_sensitivity).pack(anchor="e", pady=(6, 0))
+        ttk.Button(
+            sensitivity,
+            text="Save Sensitivity",
+            command=self._save_sensitivity
+        ).pack(anchor="e", padx=8, pady=(4, 8))
 
         scanner = ttk.LabelFrame(tab, text="Automatic Key + Analog Scan", style="Card.TLabelframe")
         scanner.pack(fill="x", pady=(0, 10))
