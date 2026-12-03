@@ -505,24 +505,13 @@ class DashboardMixin(object):
             text(cx, 315, f"X {raw_x:+.2f}     Y {raw_y:+.2f}",
                  "#C9D7E8" if enabled else "#718096", 9, True)
 
-        # Trigger meters and button outputs
-        panel(672, 58, 968, 330, "BUTTONS & TRIGGERS", "LIVE MAPPED OUTPUTS")
-        for index, trigger in enumerate(("LT", "RT")):
-            y = 112 + index * 58
-            mapped = trigger in mapping.values()
-            value = self._read_axis(trigger) if mapped else 0.0
-            text(694, y, trigger, "#DCE7F5" if mapped else "#718096", 9, True, "w")
-            rect(730, y - 7, 930, y + 7, "#202D40", "#34465D", 1)
-            if mapped and value > 0:
-                rect(731, y - 6, 731 + 198 * max(0.0, min(1.0, value)), y + 6,
-                     "#38BDF8", "", 0)
-            text(946, y, f"{value * 100:3.0f}%" if mapped else "OFF",
-                 "#A9C4DE" if mapped else "#64748B", 8, True, "e")
+        # Button outputs remain separate from the compact trigger meters below.
+        panel(672, 58, 968, 330, "BUTTON OUTPUTS", "LIVE MAPPED BUTTONS")
 
         button_names = ("LB", "RB", "A", "B", "X", "Y")
         button_positions = (
-            (720, 226), (820, 226), (920, 226),
-            (720, 274), (820, 274), (920, 274),
+            (720, 150), (820, 150), (920, 150),
+            (720, 224), (820, 224), (920, 224),
         )
         for name, (cx, cy) in zip(button_names, button_positions):
             mapped = name in mapping.values()
@@ -536,28 +525,55 @@ class DashboardMixin(object):
                  "#86EFAC" if active else "#8FA4BE" if mapped else "#64748B", 7, True)
 
         # Physical keyboard analog travel, shown separately from mapped output.
-        text(34, 365, "KEY INPUT LEVEL", "#8FA4BE", 9, True, "w")
+        text(34, 365, "INPUT LEVEL", "#8FA4BE", 9, True, "w")
         text(966, 365, "0–100% ANALOG TRAVEL", "#647D99", 8, False, "e")
-        key_order = ("W", "S", "A", "D", "UP", "DOWN", "LEFT", "RIGHT")
-        key_labels = {"UP": "↑ UP", "DOWN": "↓ DOWN", "LEFT": "← LEFT", "RIGHT": "→ RIGHT"}
-        for index, key in enumerate(key_order):
-            col = index % 4
-            row = index // 4
-            x1 = 32 + col * 236
-            y1 = 386 + row * 60
-            value = self._read_input(key)
-            active = value > 0.01
-            label = key_labels.get(key, key)
-            text(x1, y1 + 8, label, "#E2EAF4" if active else "#91A1B5",
-                 9, True, "w")
-            text(x1 + 210, y1 + 8, f"{value * 100:4.0f}%",
-                 "#6EE7B7" if active else "#718096", 8, True, "e")
-            rect(x1, y1 + 20, x1 + 210, y1 + 31, "#1D2A3B", "#2B3C52", 1)
-            if value > 0:
-                rect(x1 + 1, y1 + 21, x1 + 1 + 208 * max(0.0, min(1.0, value)),
-                     y1 + 30, "#34D399" if active else "#64748B", "", 0)
 
-        text(500, 510, "Stick dots show the actual virtual axis position • Key bars show analog switch travel",
+        # Keep each key group in a compact vertical list so WASD and arrows
+        # remain easy to compare at the same time.
+        key_groups = (
+            ("WASD", ("W", "A", "S", "D"), 32),
+            ("ARROW KEYS", ("UP", "LEFT", "DOWN", "RIGHT"), 438),
+        )
+        key_labels = {
+            "UP": "↑", "DOWN": "↓", "LEFT": "←", "RIGHT": "→",
+        }
+        for group_title, keys, x1 in key_groups:
+            text(x1, 385, group_title, "#AFC1D7", 8, True, "w")
+            for row, key in enumerate(keys):
+                y1 = 399 + row * 27
+                value = self._read_input(key)
+                active = value > 0.01
+                label = key_labels.get(key, key)
+                text(x1, y1 + 7, label, "#E2EAF4" if active else "#91A1B5",
+                     8, True, "w")
+                rect(x1 + 34, y1 + 2, x1 + 330, y1 + 11,
+                     "#1D2A3B", "#2B3C52", 1)
+                if value > 0:
+                    rect(x1 + 35, y1 + 3,
+                         x1 + 35 + 294 * max(0.0, min(1.0, value)), y1 + 10,
+                         "#34D399" if active else "#64748B", "", 0)
+                text(x1 + 350, y1 + 7, f"{value * 100:3.0f}%",
+                     "#6EE7B7" if active else "#718096", 8, True, "e")
+
+        # Triggers keep their own compact meter pair beside the key columns.
+        trigger_x = 844
+        text(trigger_x, 385, "TRIGGERS", "#AFC1D7", 8, True, "w")
+        for index, trigger in enumerate(("LT", "RT")):
+            y1 = 405 + index * 35
+            mapped = trigger in mapping.values()
+            value = self._read_axis(trigger) if mapped else 0.0
+            text(trigger_x, y1 + 7, trigger,
+                 "#DCE7F5" if mapped else "#718096", 8, True, "w")
+            rect(trigger_x + 27, y1 + 2, trigger_x + 104, y1 + 11,
+                 "#1D2A3B", "#2B3C52", 1)
+            if mapped and value > 0:
+                rect(trigger_x + 28, y1 + 3,
+                     trigger_x + 28 + 75 * max(0.0, min(1.0, value)),
+                     y1 + 10, "#38BDF8", "", 0)
+            text(966, y1 + 7, f"{value * 100:3.0f}%" if mapped else "OFF",
+                 "#A9C4DE" if mapped else "#64748B", 7, True, "e")
+
+        text(500, 510, "Stick dots show virtual axis position • Key bars show analog switch travel",
              "#71839A", 8, False)
 
     def _live_row(self, parent, key):
