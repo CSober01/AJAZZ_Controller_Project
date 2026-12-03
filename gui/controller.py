@@ -18,8 +18,81 @@ from core.sensor import normalize_hardware_id, read_adc, read_matrix_report, sam
 from core.blocker import blocker_loop
 
 class ControllerMixin(object):
+    def _initialize_virtual_controller_async(self):
+        self.virtual_controller_thread = threading.Thread(
+            target=self._virtual_controller_initialization_worker,
+            name="VirtualControllerInit",
+            daemon=True,
+        )
+        self.virtual_controller_thread.start()
+
+    def _virtual_controller_initialization_worker(self):
+        attempt = 0
+        retry_delay = 1.0
+
+        while not self.virtual_controller_shutdown.is_set():
+            attempt += 1
+            gamepad = None
+            try:
+                gamepad = vg.VX360Gamepad()
+                gamepad.reset()
+                gamepad.update()
+
+                if self.virtual_controller_shutdown.is_set():
+                    # vgamepad removes the target when the gamepad object is destroyed.
+                    gamepad = None
+                    return
+
+                self.virtual_gamepad = gamepad
+                self.virtual_controller_ready = True
+                self.ui_queue.put(("virtual_status", "Connected"))
+                return
+
+            except Exception as exc:
+                self.virtual_controller_error = str(exc)
+                if gamepad is not None:
+                    try:
+                        gamepad.reset()
+                        gamepad.update()
+                    except Exception:
+                        pass
+                    # Drop the failed target before the next connection attempt.
+                    gamepad = None
+
+                self.ui_queue.put((
+                    "virtual_status",
+                    f"Connecting · retry {attempt}",
+                ))
+                self.virtual_controller_shutdown.wait(retry_delay)
+                retry_delay = min(retry_delay * 1.5, 5.0)
+
+    def _unplug_virtual_controller(self):
+        gamepad = getattr(self, "virtual_gamepad", None)
+        if gamepad is None:
+            return
+
+        try:
+            gamepad.reset()
+            gamepad.update()
+        except Exception:
+            pass
+
+        # VX360Gamepad releases its ViGEm target from __del__ when references are dropped.
+        self.virtual_gamepad = None
+        self.virtual_controller_ready = False
+
     def start_controller(self):
         if self.running:
+            return
+
+        if not self.virtual_controller_ready or self.virtual_gamepad is None:
+            status = getattr(self, "virtual_controller_status_var", None)
+            detail = status.get() if status is not None else "Connecting to ViGEmBus"
+            self._show_dialog(
+                "Virtual Controller not ready",
+                f"Virtual Xbox controller is not connected yet. Current status: {detail}.",
+                "warning",
+            )
             return
 
         profile = self.selected_profile.get()
@@ -60,8 +133,11 @@ class ControllerMixin(object):
         self.runtime_errors = queue.Queue()
         self.running = True
 
-        self.start_button.configure(state="disabled")
-        self.stop_button.configure(state="normal")
+        self.start_button.configure(
+            text="Stop",
+            command=self.stop_controller,
+            state="normal",
+        )
         self.wasd_check.configure(state="disabled")
         self.arrows_check.configure(state="disabled")
         self.status_var.set("Starting...")
@@ -80,13 +156,17 @@ class ControllerMixin(object):
     def stop_controller(self):
         if self.running:
             self.status_var.set("Stopping...")
-            self.stop_button.configure(state="disabled")
+            self.start_button.configure(
+                text="Stopping...",
+                command=self.stop_controller,
+                state="disabled",
+            )
             self.stop_event.set()
 
 
     def _controller_worker(self, profile, mapping, stop_event, sensor_config, runtime_sensitivity, blocked_scan_codes, sensor_device, enabled_keys):
         hid_device = None
-        gamepad = None
+        gamepad = self.virtual_gamepad
         interceptor = None
         blocker_thread = None
         raw_enabled = False
@@ -157,7 +237,8 @@ class ControllerMixin(object):
             hid_device.write(list(RAW_ROWS_ON) + [0] * 57)
             raw_enabled = True
 
-            gamepad = vg.VX360Gamepad()
+            if gamepad is None:
+                raise RuntimeError("Virtual Xbox controller is not connected.")
 
             self.ui_queue.put(("status", ("sensor", "Connected (Analog HID)")))
             self.ui_queue.put(("status", ("main", f"Running — {profile}")))
@@ -247,6 +328,7 @@ class ControllerMixin(object):
             if gamepad:
                 try:
                     gamepad.reset()
+                    gamepad.update()
                 except Exception:
                     pass
 

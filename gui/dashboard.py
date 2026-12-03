@@ -66,7 +66,7 @@ class DashboardMixin(object):
         self.dashboard_profile.pack(anchor="w", pady=(4, 8))
         self.dashboard_profile.bind("<<ComboboxSelected>>", self._on_profile_selected)
 
-        self.profile_label = ttk.Label(profile_card, textvariable=self.profile_label_var)
+        self.profile_label = ttk.Label(profile_card, textvariable=self.profile_label_var, style="Card.TLabel")
         self.profile_label.pack(anchor="w")
 
         action_card = ttk.LabelFrame(top, text="Controller", style="Card.TLabelframe")
@@ -81,40 +81,34 @@ class DashboardMixin(object):
         self.start_button.pack(fill="x", pady=(3, 6))
         self._update_primary_action()
 
-        self.stop_button = ttk.Button(
-            action_card,
-            text="Stop Controller",
-            command=self.stop_controller,
-            state="disabled",
-        )
-        self.stop_button.pack(fill="x")
 
         status_card = ttk.LabelFrame(tab, text="Device Status", style="Card.TLabelframe")
         status_card.pack(fill="x", pady=12)
 
-        status_grid = ttk.Frame(status_card)
+        status_grid = ttk.Frame(status_card, style="Card.TFrame")
         status_grid.pack(fill="x")
         self._status_row(status_grid, 0, "Sensor HID (MI_02)", self.sensor_var)
         self._status_row(status_grid, 1, "Keyboard Interceptor (MI_01)", self.interceptor_var)
-        self._status_row(status_grid, 2, "Currently blocked", self.blocked_var)
+        self._status_row(status_grid, 2, "Virtual Controller", self.virtual_controller_status_var)
+        self._status_row(status_grid, 3, "Currently blocked", self.blocked_var)
         status_grid.grid_columnconfigure(1, minsize=280, weight=1)
-        self.blocked_status_label = status_grid.grid_slaves(row=2, column=1)[0]
+        self.blocked_status_label = status_grid.grid_slaves(row=3, column=1)[0]
         self.blocked_status_label.configure(width=42, anchor="w")
 
-        stick_status = ttk.Frame(status_card)
+        stick_status = ttk.Frame(status_card, style="Card.TFrame")
         stick_status.pack(fill="x", pady=(8, 2))
         self.left_stick_status_var = tk.StringVar(value="Left Stick: OFF")
         self.right_stick_status_var = tk.StringVar(value="Right Stick: OFF")
         self.left_stick_status_label = ttk.Label(
-            stick_status, textvariable=self.left_stick_status_var, width=24
+            stick_status, textvariable=self.left_stick_status_var, width=24, style="Card.TLabel"
         )
         self.left_stick_status_label.pack(side="left", padx=(0, 14))
         self.right_stick_status_label = ttk.Label(
-            stick_status, textvariable=self.right_stick_status_var, width=24
+            stick_status, textvariable=self.right_stick_status_var, width=24, style="Card.TLabel"
         )
         self.right_stick_status_label.pack(side="left")
 
-        scan_card = ttk.LabelFrame(status_card, text="Scan Progress", padding=8)
+        scan_card = ttk.LabelFrame(status_card, text="Scan Progress", style="Card.TLabelframe", padding=8)
         scan_card.pack(fill="x", pady=(8, 0))
         self.scan_progress_card = scan_card
         self.scan_instruction_var = tk.StringVar(value="Run Scan Keys + Analog to begin.")
@@ -123,11 +117,12 @@ class DashboardMixin(object):
             textvariable=self.scan_instruction_var,
             font=("Segoe UI", 9, "bold"),
             anchor="w",
+            style="CardSection.TLabel",
         ).pack(fill="x", pady=(0, 7))
 
         self.scan_step_labels = {}
         self.scan_step_states = {}
-        scan_steps = ttk.Frame(scan_card)
+        scan_steps = ttk.Frame(scan_card, style="Card.TFrame")
         scan_steps.pack(fill="x")
         for index, key in enumerate(("W", "S", "A", "D", "UP", "DOWN", "LEFT", "RIGHT")):
             tile = tk.Label(
@@ -240,6 +235,7 @@ class DashboardMixin(object):
             "WAITING": ("#202E3A", "#A8BAC7"),
             "PRESS NOW": ("#4B3D1A", "#F8D775"),
             "HOLD": ("#123C49", "#31D7F5"),
+            "RELEASE KEY": ("#4B3D1A", "#F8D775"),
             "DONE": ("#153C36", "#48D6B0"),
             "SAVED": ("#263544", "#C4D2DC"),
         }
@@ -286,6 +282,26 @@ class DashboardMixin(object):
             except (ValueError, IndexError):
                 pass
 
+        if " · RELEASE KEY" in message:
+            requested = message.split(" · RELEASE KEY", 1)[0].strip()
+            key = self._key_from_display(requested)
+            if key:
+                self._set_scan_step(key, "RELEASE KEY")
+            self.scan_instruction_var.set(
+                f"Release {requested} to complete this scan step."
+            )
+            return
+
+        if " · DONE" in message:
+            requested = message.split(" · DONE", 1)[0].strip()
+            key = self._key_from_display(requested)
+            if key:
+                self._set_scan_step(key, "DONE")
+            self.scan_instruction_var.set(
+                f"{requested} released. Scan step completed."
+            )
+            return
+
         if "detected · keep holding" in message.lower():
             requested = message.split(" detected", 1)[0].strip()
             key = self._key_from_display(requested)
@@ -306,6 +322,17 @@ class DashboardMixin(object):
             )
             return
 
+        if "released before scan was ready" in message.lower():
+            requested = message.split(" released before", 1)[0].strip()
+            key = self._key_from_display(requested)
+            if key:
+                self._set_scan_step(key, "PRESS NOW")
+            self.scan_instruction_var.set(
+                f"{requested} was released before its analog position was captured. "
+                "Press and hold until RELEASE KEY appears."
+            )
+            return
+
         if "press too short" in message.lower():
             requested = message.split(" press too short", 1)[0].strip()
             key = self._key_from_display(requested)
@@ -318,8 +345,8 @@ class DashboardMixin(object):
 
         if message.startswith("Scan complete"):
             for key in self.scan_inputs:
-                self._set_scan_step(key, "DONE")
-            self.scan_instruction_var.set("All requested keys scanned. Scan data saved.")
+                self._set_scan_step(key, "SAVED")
+            self.scan_instruction_var.set("All requested keys scanned and saved.")
             return
 
         if message == "Scan cancelled":

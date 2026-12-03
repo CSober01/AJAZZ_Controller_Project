@@ -64,6 +64,13 @@ class MainWindowMixin(object):
         self.scan_active = False
         self.scan_cancel = threading.Event()
         self.scan_inputs = list(INPUTS)
+        self.virtual_gamepad = None
+        self.virtual_controller_ready = False
+        self.virtual_controller_error = None
+        self.virtual_controller_shutdown = threading.Event()
+        self.virtual_controller_thread = None
+        self.virtual_controller_status_var = tk.StringVar(value="Connecting to ViGEmBus...")
+        self._closing = False
 
         self._build_style()
         self._build_ui()
@@ -71,6 +78,7 @@ class MainWindowMixin(object):
         self._load_mapping_editor()
         self.root.after(100, self._poll_queue)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self._initialize_virtual_controller_async()
 
 
     def _build_style(self):
@@ -91,7 +99,12 @@ class MainWindowMixin(object):
         style.configure(".", background=c["background"], foreground=c["text"],
                         font=("Segoe UI", 10))
         style.configure("TFrame", background=c["background"])
+        style.configure("Card.TFrame", background=c["surface"])
         style.configure("TLabel", background=c["background"], foreground=c["text"])
+        style.configure("Card.TLabel", background=c["surface"], foreground=c["text"])
+        style.configure("CardMuted.TLabel", background=c["surface"], foreground=c["muted"])
+        style.configure("CardSection.TLabel", background=c["surface"], foreground=c["text"],
+                        font=("Segoe UI", 10, "bold"))
         style.configure("Subtitle.TLabel", foreground=c["muted"], font=("Segoe UI", 9))
         style.configure("Title.TLabel", foreground=c["text"], font=("Segoe UI", 20, "bold"))
         style.configure("Section.TLabel", foreground=c["text"], font=("Segoe UI", 12, "bold"))
@@ -111,6 +124,9 @@ class MainWindowMixin(object):
         style.map("TButton", background=[("active", "#233543"), ("disabled", c["surface"])],
                   foreground=[("disabled", c["muted"])])
         style.configure("TCheckbutton", background=c["surface"], foreground=c["text"])
+        style.configure("Card.TCheckbutton", background=c["surface"], foreground=c["text"])
+        style.map("Card.TCheckbutton", background=[("active", c["surface"])],
+                  foreground=[("disabled", c["muted"])])
         style.map("TCheckbutton", background=[("active", c["surface"])],
                   foreground=[("disabled", c["muted"])])
         style.configure("TCombobox", fieldbackground=c["raised"], background=c["raised"],
@@ -250,10 +266,10 @@ class MainWindowMixin(object):
         card = ttk.LabelFrame(page, text="RESPONSE SPEED", style="Card.TLabelframe")
         card.pack(fill="x", pady=(2, 12))
         ttk.Label(card, text="Live adjustment · changes apply to the running response immediately",
-                  style="Subtitle.TLabel").pack(anchor="w", pady=(1, 16))
-        value_row = ttk.Frame(card)
+                  style="CardMuted.TLabel").pack(anchor="w", pady=(1, 16))
+        value_row = ttk.Frame(card, style="Card.TFrame")
         value_row.pack(fill="x", pady=(0, 8))
-        ttk.Label(value_row, text="Analog sensitivity", style="Section.TLabel").pack(side="left")
+        ttk.Label(value_row, text="Analog sensitivity", style="CardSection.TLabel").pack(side="left")
         self.sensitivity_value_badge = tk.Label(value_row, text=str(self.sensitivity_var.get()),
             bg=self.colors["cyan_dark"], fg=self.colors["cyan"], padx=12, pady=6,
             font=("Segoe UI", 15, "bold"))
@@ -266,17 +282,17 @@ class MainWindowMixin(object):
             sliderrelief="flat", sliderlength=20, command=self._on_sensitivity_changed)
         self.sensitivity_scale.pack(fill="x", pady=(2, 0))
         self.sensitivity_scale.set(self.sensitivity_var.get())
-        bounds = ttk.Frame(card)
+        bounds = ttk.Frame(card, style="Card.TFrame")
         bounds.pack(fill="x", pady=(4, 12))
-        ttk.Label(bounds, text="LOW · deeper press", style="Subtitle.TLabel").pack(side="left")
-        ttk.Label(bounds, text="FAST · shorter press", style="Subtitle.TLabel").pack(side="right")
+        ttk.Label(bounds, text="LOW · deeper press", style="CardMuted.TLabel").pack(side="left")
+        ttk.Label(bounds, text="FAST · shorter press", style="CardMuted.TLabel").pack(side="right")
         ttk.Button(card, text="Save Sensitivity", style="Primary.TButton",
                    command=self._save_sensitivity).pack(anchor="e")
         detail = ttk.LabelFrame(page, text="HOW IT FEELS", style="Card.TLabelframe")
         detail.pack(fill="x")
         ttk.Label(detail, text="A lower value reaches full stick movement with a deeper key press. "
                   "A higher value reaches full movement with a shorter press.",
-                  wraplength=720, justify="left").pack(anchor="w")
+                  style="Card.TLabel", wraplength=720, justify="left").pack(anchor="w")
 
     def _build_settings_page(self):
         page = self.settings_tab
@@ -290,11 +306,11 @@ class MainWindowMixin(object):
             variable=self.arrows_enabled_var, command=self._save_input_groups)
         self.arrows_check.pack(fill="x", anchor="w", pady=(0, 8))
         ttk.Label(groups, text="Disabled groups pass through as normal keyboard input.",
-                  style="Subtitle.TLabel").pack(anchor="w")
+                  style="CardMuted.TLabel").pack(anchor="w")
         storage = ttk.LabelFrame(page, text="CONFIGURATION", style="Card.TLabelframe")
         storage.pack(fill="x")
         ttk.Label(storage, text="Profiles, mappings, scan results and sensitivity are saved in config.json.",
-                  style="Subtitle.TLabel", wraplength=700).pack(anchor="w", pady=(0, 10))
+                  style="CardMuted.TLabel", wraplength=700).pack(anchor="w", pady=(0, 10))
         ttk.Button(storage, text="Open config folder", command=self._open_config_folder).pack(anchor="w")
 
     def _build_about_page(self):
@@ -302,14 +318,14 @@ class MainWindowMixin(object):
         self._page_heading(page, "About", "AJAZZ Analog Controller")
         card = ttk.LabelFrame(page, text="APPLICATION", style="Card.TLabelframe")
         card.pack(fill="x", pady=(2, 12))
-        ttk.Label(card, text="Keyboard to virtual Xbox controller", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(card, text="Keyboard to virtual Xbox controller", style="CardSection.TLabel").pack(anchor="w")
         ttk.Label(card, text="A Tkinter desktop utility for AJAZZ Hall Effect input devices.",
-                  style="Subtitle.TLabel").pack(anchor="w", pady=(5, 0))
-        ttk.Label(card, text="Version · Development build", style="Subtitle.TLabel").pack(anchor="w", pady=(10, 0))
+                  style="CardMuted.TLabel").pack(anchor="w", pady=(5, 0))
+        ttk.Label(card, text="Version · Development build", style="CardMuted.TLabel").pack(anchor="w", pady=(10, 0))
         device = ttk.LabelFrame(page, text="SUPPORTED INPUT", style="Card.TLabelframe")
         device.pack(fill="x")
         ttk.Label(device, text="AJAZZ HID · VID 0416 / PID 7372 · Raw-row sensor protocol · Interceptor keyboard capture · Virtual Xbox controller",
-                  wraplength=740, justify="left").pack(anchor="w")
+                  style="Card.TLabel", wraplength=740, justify="left").pack(anchor="w")
 
     def _refresh_status_badge(self, *_):
         value = self.status_var.get().lower()
@@ -474,6 +490,12 @@ class MainWindowMixin(object):
                     names = [f"{labels.get(key, key)}: BLOCKED" for key in payload]
                     self.blocked_var.set("  |  ".join(names) if names else "None")
 
+                elif kind == "virtual_status":
+                    self.virtual_controller_status_var.set(payload)
+                    if payload == "Connected":
+                        self.virtual_controller_ready = True
+                    self._update_primary_action()
+
                 elif kind == "scan_status":
                     self.scan_status_var.set(payload)
 
@@ -501,7 +523,6 @@ class MainWindowMixin(object):
                 elif kind == "stopped":
                     self.running = False
                     self.status_var.set("Stopped")
-                    self.stop_button.configure(state="disabled")
                     self._update_primary_action()
                     self.wasd_check.configure(state="normal")
                     self.arrows_check.configure(state="normal")
@@ -534,21 +555,33 @@ class MainWindowMixin(object):
 
 
     def _on_close(self):
-        if self.running:
+        if self._closing:
+            return
+
+        operations_active = self.running or self.scan_active
+        if operations_active:
             if not self._confirm_dialog(
                 "Exit",
-                "Controller is running. Stop it and close the application?"
+                "An operation is active. Stop it, release the virtual controller, and close the application?"
             ):
                 return
-            self.stop_event.set()
-            self.root.after(150, self._wait_for_worker_close)
-        else:
-            self.root.destroy()
 
+        self._closing = True
+        self.stop_event.set()
+        self.scan_cancel.set()
+        self.virtual_controller_shutdown.set()
+        self.root.after(100, self._wait_for_operations_close)
 
-    def _wait_for_worker_close(self):
-        if self.worker_thread and self.worker_thread.is_alive():
-            self.root.after(100, self._wait_for_worker_close)
-        else:
-            self.root.destroy()
+    def _wait_for_operations_close(self):
+        threads = (
+            self.worker_thread,
+            self.scan_thread,
+            self.virtual_controller_thread,
+        )
+        if any(thread and thread.is_alive() for thread in threads):
+            self.root.after(100, self._wait_for_operations_close)
+            return
+
+        self._unplug_virtual_controller()
+        self.root.destroy()
 
