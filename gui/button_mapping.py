@@ -275,11 +275,13 @@ class ButtonMappingMixin(object):
             sensor.set_nonblocking(True)
             sensor.write(list(RAW_ROWS_ON) + [0] * 57)
 
-            client = Client()
-            client.initialize()
             vendor_id = int(chosen.get("vendor_id", 0))
             product_id = int(chosen.get("product_id", 0))
-            from core.interceptor import wait_for_matching_devices
+            from core.interceptor import (
+                create_initialized_client,
+                wait_for_matching_devices,
+            )
+            client = create_initialized_client(Client, attempts=2)
             tokens = wait_for_matching_devices(
                 client,
                 vendor_id,
@@ -288,10 +290,13 @@ class ButtonMappingMixin(object):
                 interval=0.25,
                 stop_event=self.scan_cancel,
             )
+            if self.scan_cancel.is_set():
+                self.ui_queue.put(("scan_status", "Scan cancelled"))
+                return
             if not tokens:
                 raise RuntimeError(
-                    "The analog HID device was found, but Interceptor could not match its physical keyboard. "
-                    "Check that the keyboard is associated with Interceptor and try again."
+                    "The analog HID device was found, but Interceptor could not match its physical keyboard "
+                    "after waiting. Check the driver association and try again."
                 )
 
             found_sensors = {}
