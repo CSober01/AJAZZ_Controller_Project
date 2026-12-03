@@ -61,6 +61,7 @@ class MainWindowMixin(object):
         self.runtime_errors = queue.Queue()
         self.running = False
         self.scan_thread = None
+        self.scan_active = False
         self.scan_cancel = threading.Event()
         self.scan_inputs = list(INPUTS)
 
@@ -242,6 +243,7 @@ class MainWindowMixin(object):
                     messagebox.showerror("Scan failed", payload)
 
                 elif kind == "scan_finished":
+                    self.scan_active = False
                     self.scan_button.configure(state="normal")
                     self.scan_cancel_button.configure(state="disabled")
                     self._update_primary_action()
