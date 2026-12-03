@@ -22,7 +22,7 @@ class MainWindowMixin(object):
         self.root = root
         self.root.title(APP_TITLE)
         self.root.geometry("980x760")
-        self.root.minsize(820, 620)
+        self.root.minsize(760, 560)
 
         self.config_data = load_config()
         self.selected_profile = tk.StringVar(
@@ -244,6 +244,7 @@ class MainWindowMixin(object):
 
                 elif kind == "scan_finished":
                     self.scan_active = False
+                    self._hide_scan_progress()
                     self.scan_button.configure(state="normal")
                     self.scan_cancel_button.configure(state="disabled")
                     self._update_primary_action()
