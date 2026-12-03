@@ -4,7 +4,7 @@ import statistics
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog
+from tkinter import ttk
 import hid
 import vgamepad as vg
 from interceptor_keyboard_mouse import Client
@@ -21,12 +21,7 @@ class ButtonMappingMixin(object):
     def _build_mapping_tab(self):
         tab = self.mapping_content
 
-        ttk.Label(tab, text="Edit the output assigned to each physical key.").pack(anchor="w")
-        ttk.Label(
-            tab,
-            text="Changes apply to the selected profile and are saved to config.json.",
-            style="Subtitle.TLabel"
-        ).pack(anchor="w", pady=(2, 12))
+        self._page_heading(tab, "Button Mapping", "Assign each scanned keyboard key to a virtual Xbox output.")
 
         selector = ttk.Frame(tab)
         selector.pack(fill="x", pady=(0, 10))
@@ -34,21 +29,6 @@ class ButtonMappingMixin(object):
         self.mapping_profile = ttk.Combobox(selector, state="readonly", width=24)
         self.mapping_profile.pack(side="left", padx=8)
         self.mapping_profile.bind("<<ComboboxSelected>>", self._on_mapping_profile_selected)
-
-        groups = ttk.LabelFrame(tab, text="Input Groups", style="Card.TLabelframe")
-        groups.pack(fill="x", pady=(0, 10))
-        self.wasd_check = ttk.Checkbutton(
-            groups, text="Enable WASD · Left Stick", variable=self.wasd_enabled_var,
-            command=self._save_input_groups
-        )
-        self.wasd_check.pack(side="left", padx=(4, 18), pady=4)
-        self.arrows_check = ttk.Checkbutton(
-            groups, text="Enable Arrow Keys · Right Stick", variable=self.arrows_enabled_var,
-            command=self._save_input_groups
-        )
-        self.arrows_check.pack(side="left", padx=4, pady=4)
-        ttk.Label(groups, text="Disabled groups pass through as normal keyboard input.",
-                  style="Subtitle.TLabel").pack(side="right", padx=6)
 
         grid = ttk.Frame(tab)
         grid.pack(fill="x")
@@ -73,62 +53,6 @@ class ButtonMappingMixin(object):
         ttk.Button(buttons, text="Save Mapping", command=self._save_mapping).pack(side="left")
         ttk.Button(buttons, text="Reset Profile", command=self._reset_profile).pack(side="left", padx=8)
 
-        # Use classic Tk Scale to ensure the track and slider thumb remain visible
-        # regardless of the active ttk theme.
-        sensitivity = ttk.LabelFrame(
-            tab,
-            text="Analog Sensitivity · Smooth",
-            style="Card.TLabelframe"
-        )
-        sensitivity.pack(fill="x", pady=(4, 10))
-
-        ttk.Label(
-            sensitivity,
-            text="1 = slowest / deepest press  ·  100 = fastest / shortest press"
-        ).pack(anchor="w", padx=8, pady=(6, 4))
-
-        sensitivity_row = ttk.Frame(sensitivity)
-        sensitivity_row.pack(fill="x", padx=8, pady=4)
-
-        self.sensitivity_value_label = ttk.Label(
-            sensitivity_row,
-            text=f"{int(self.sensitivity_var.get()):3d}",
-            width=5,
-            anchor="e"
-        )
-        self.sensitivity_value_label.pack(side="right", padx=(10, 0))
-
-        self.sensitivity_scale = tk.Scale(
-            sensitivity_row,
-            from_=1,
-            to=100,
-            orient="horizontal",
-            resolution=1,
-            showvalue=False,
-            highlightthickness=0,
-            bd=0,
-            relief="flat",
-            troughcolor="#B8B8B8",
-            activebackground="#357ABD",
-            bg="#E0E0E0",
-            fg="#202020",
-            sliderrelief="raised",
-            sliderlength=22,
-            command=self._on_sensitivity_changed
-        )
-        self.sensitivity_scale.pack(
-            side="left",
-            fill="x",
-            expand=True
-        )
-        self.sensitivity_scale.set(self.sensitivity_var.get())
-
-        ttk.Button(
-            sensitivity,
-            text="Save Sensitivity",
-            command=self._save_sensitivity
-        ).pack(anchor="e", padx=8, pady=(4, 8))
-
         scanner = ttk.LabelFrame(tab, text="Automatic Key + Analog Scan", style="Card.TLabelframe")
         scanner.pack(fill="x", pady=(0, 10))
         ttk.Label(scanner, text="Scans only enabled groups. Press each requested key; the scanner identifies its key code and analog sensor position.").pack(anchor="w")
@@ -138,7 +62,9 @@ class ButtonMappingMixin(object):
         self.scan_button.pack(side="left")
         self.scan_cancel_button = ttk.Button(scan_row, text="Cancel", command=self._cancel_scan, state="disabled")
         self.scan_cancel_button.pack(side="left", padx=8)
-        ttk.Label(scan_row, textvariable=self.scan_status_var, width=54, anchor="w").pack(side="left", padx=12)
+        ttk.Label(scan_row, textvariable=self.scan_status_var, anchor="w", wraplength=500).pack(
+            side="left", fill="x", expand=True, padx=12
+        )
 
         note = (
             "Outputs: RT/LT = analog triggers • LB/RB/A/B/X/Y = digital buttons\n"
@@ -151,10 +77,14 @@ class ButtonMappingMixin(object):
         current = max(1, min(100, int(round(float(value)))))
 
         self.sensitivity_var.set(current)
-        self.sensitivity_value_label.configure(text=f"{current:3d}")
+        if hasattr(self, "sensitivity_value_label"):
+            self.sensitivity_value_label.configure(text=str(current))
 
         # Apply immediately without saving to config.
         self.runtime_sensitivity["value"] = current
+
+        if hasattr(self, "sensitivity_value_badge"):
+            self.sensitivity_value_badge.configure(text=str(current))
 
 
     def _save_input_groups(self):
@@ -222,25 +152,19 @@ class ButtonMappingMixin(object):
 
         try:
             self._persist_config()
-            messagebox.showinfo(
-                "Sensitivity saved",
-                "Sensitivity saved and applied immediately."
-            )
+            self._show_dialog("Sensitivity saved", "Sensitivity saved and applied immediately.")
         except Exception as exc:
-            messagebox.showerror(
-                "Save error",
-                f"Could not save sensitivity:\n{exc}"
-            )
+            self._show_dialog("Save error", f"Could not save sensitivity:\n{exc}", "error")
 
     def _start_scan(self):
         if self.running:
-            messagebox.showwarning("Controller running", "Stop the controller before scanning.")
+            self._show_dialog("Controller running", "Stop the controller before scanning.", "warning")
             return
         if self.scan_thread and self.scan_thread.is_alive():
             return
         self.scan_inputs = self._enabled_inputs()
         if not self.scan_inputs:
-            messagebox.showwarning("No input groups", "Enable WASD or Arrow Keys before scanning.")
+            self._show_dialog("No input groups", "Enable WASD or Arrow Keys before scanning.", "warning")
             return
         self.scan_cancel.clear()
         self.scan_active = True
@@ -395,3 +319,4 @@ class ButtonMappingMixin(object):
                 except Exception:
                     pass
             self.ui_queue.put(("scan_finished", None))
+

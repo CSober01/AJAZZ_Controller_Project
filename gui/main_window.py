@@ -4,7 +4,7 @@ import statistics
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog
+from tkinter import ttk
 import hid
 import vgamepad as vg
 from interceptor_keyboard_mouse import Client
@@ -21,8 +21,8 @@ class MainWindowMixin(object):
     def __init__(self, root):
         self.root = root
         self.root.title(APP_TITLE)
-        self.root.geometry("980x760")
-        self.root.minsize(760, 560)
+        self.root.geometry("1180x820")
+        self.root.minsize(860, 620)
 
         self.config_data = load_config()
         self.selected_profile = tk.StringVar(
@@ -80,57 +80,121 @@ class MainWindowMixin(object):
         except tk.TclError:
             pass
 
-        style.configure("Title.TLabel", font=("Segoe UI", 19, "bold"))
-        style.configure("Subtitle.TLabel", font=("Segoe UI", 10))
-        style.configure("Card.TLabelframe", padding=12)
-        style.configure("Card.TLabelframe.Label", font=("Segoe UI", 10, "bold"))
-        style.configure("Metric.TLabel", font=("Segoe UI", 16, "bold"))
-        style.configure("Key.TLabel", font=("Segoe UI", 10, "bold"))
-        style.configure("Primary.TButton", padding=(14, 8))
-        style.configure("Treeview", rowheight=28)
+        self.colors = {
+            "background": "#0B0F14", "surface": "#111820", "raised": "#17212B",
+            "border": "#263544", "text": "#E7F0F7", "muted": "#8EA2B3",
+            "cyan": "#31D7F5", "cyan_dark": "#123C49", "success": "#48D6B0",
+            "danger": "#F47787", "track": "#202E3A",
+        }
+        c = self.colors
+        self.root.configure(bg=c["background"])
+        style.configure(".", background=c["background"], foreground=c["text"],
+                        font=("Segoe UI", 10))
+        style.configure("TFrame", background=c["background"])
+        style.configure("TLabel", background=c["background"], foreground=c["text"])
+        style.configure("Subtitle.TLabel", foreground=c["muted"], font=("Segoe UI", 9))
+        style.configure("Title.TLabel", foreground=c["text"], font=("Segoe UI", 20, "bold"))
+        style.configure("Section.TLabel", foreground=c["text"], font=("Segoe UI", 12, "bold"))
+        style.configure("Card.TLabelframe", background=c["surface"], bordercolor=c["border"],
+                        relief="solid", padding=14)
+        style.configure("Card.TLabelframe.Label", background=c["surface"],
+                        foreground=c["cyan"], font=("Segoe UI", 9, "bold"))
+        style.configure("Metric.TLabel", background=c["surface"], foreground=c["cyan"],
+                        font=("Segoe UI", 17, "bold"))
+        style.configure("Key.TLabel", foreground=c["text"], font=("Segoe UI", 10, "bold"))
+        style.configure("Primary.TButton", background=c["cyan_dark"], foreground=c["cyan"],
+                        bordercolor=c["cyan"], padding=(14, 9), font=("Segoe UI", 9, "bold"))
+        style.map("Primary.TButton", background=[("active", "#1B5261"), ("disabled", c["raised"])],
+                  foreground=[("disabled", c["muted"])])
+        style.configure("TButton", background=c["raised"], foreground=c["text"],
+                        bordercolor=c["border"], padding=(10, 7))
+        style.map("TButton", background=[("active", "#233543"), ("disabled", c["surface"])],
+                  foreground=[("disabled", c["muted"])])
+        style.configure("TCheckbutton", background=c["surface"], foreground=c["text"])
+        style.map("TCheckbutton", background=[("active", c["surface"])],
+                  foreground=[("disabled", c["muted"])])
+        style.configure("TCombobox", fieldbackground=c["raised"], background=c["raised"],
+                        foreground=c["text"], arrowcolor=c["cyan"], bordercolor=c["border"])
+        style.map("TCombobox", fieldbackground=[("readonly", c["raised"])],
+                  foreground=[("readonly", c["text"])])
+        style.configure("TScrollbar", background=c["surface"], troughcolor=c["background"],
+                        bordercolor=c["background"], arrowcolor=c["muted"])
+        style.configure("Horizontal.TProgressbar", background=c["cyan"],
+                        troughcolor=c["track"], bordercolor=c["track"])
+        style.configure("Treeview", rowheight=30, background=c["surface"],
+                        fieldbackground=c["surface"], foreground=c["text"])
 
 
     def _build_ui(self):
-        outer = ttk.Frame(self.root, padding=18)
+        outer = ttk.Frame(self.root, padding=(22, 18, 22, 14))
         outer.pack(fill="both", expand=True)
+        outer.grid_rowconfigure(1, weight=1)
+        outer.grid_columnconfigure(0, weight=1)
 
         header = ttk.Frame(outer)
-        header.pack(fill="x", pady=(0, 14))
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 16))
+        brand = ttk.Frame(header)
+        brand.pack(side="left", fill="x", expand=True)
+        ttk.Label(brand, text="AJAZZ", foreground=self.colors["cyan"],
+                  font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(brand, text="Analog Controller", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(brand, text="HALL EFFECT INPUT SYSTEM", style="Subtitle.TLabel").pack(anchor="w", pady=(2, 0))
+        self.status_badge = tk.Label(header, textvariable=self.status_var,
+                                     bg=self.colors["raised"], fg=self.colors["cyan"],
+                                     padx=12, pady=7, font=("Segoe UI", 9, "bold"))
+        self.status_badge.pack(side="right", anchor="center")
 
-        title_box = ttk.Frame(header)
-        title_box.pack(side="left", fill="x", expand=True)
+        shell = ttk.Frame(outer)
+        shell.grid(row=1, column=0, sticky="nsew")
+        shell.grid_rowconfigure(0, weight=1)
+        shell.grid_columnconfigure(1, weight=1)
+        self.sidebar = tk.Frame(shell, bg=self.colors["surface"], width=204,
+                                highlightthickness=1, highlightbackground=self.colors["border"])
+        self.sidebar.grid(row=0, column=0, sticky="nsw", padx=(0, 16))
+        self.sidebar.grid_propagate(False)
+        tk.Label(self.sidebar, text="WORKSPACE", bg=self.colors["surface"],
+                 fg=self.colors["muted"], font=("Segoe UI", 8, "bold"),
+                 anchor="w").pack(fill="x", padx=15, pady=(18, 10))
+        self.page_buttons = {}
+        pages = (("Dashboard", "⌂"), ("Button Mapping", "⌘"), ("Sensitivity", "◉"),
+                 ("Profiles", "▤"), ("Settings", "⚙"), ("About", "i"))
+        for page_name, icon in pages:
+            button = tk.Button(self.sidebar, text=f"{icon}   {page_name}", anchor="w",
+                               relief="flat", bd=0, cursor="hand2", padx=14, pady=11,
+                               font=("Segoe UI", 9, "bold"),
+                               command=lambda name=page_name: self._show_page(name))
+            button.pack(fill="x", padx=8, pady=2)
+            self.page_buttons[page_name] = button
 
-        ttk.Label(title_box, text="AJAZZ Analog Controller", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(
-            title_box,
-            text="Dual-stick keyboard to virtual Xbox controller",
-            style="Subtitle.TLabel"
-        ).pack(anchor="w", pady=(3, 0))
+        content = ttk.Frame(shell)
+        content.grid(row=0, column=1, sticky="nsew")
+        content.grid_rowconfigure(0, weight=1)
+        content.grid_columnconfigure(0, weight=1)
+        self.page_frames = {
+            "Dashboard": ttk.Frame(content, padding=(4, 2, 6, 6)),
+            "Button Mapping": ttk.Frame(content, padding=(4, 2, 6, 6)),
+            "Sensitivity": ttk.Frame(content, padding=(4, 2, 6, 6)),
+            "Profiles": ttk.Frame(content, padding=(4, 2, 6, 6)),
+            "Settings": ttk.Frame(content, padding=(4, 2, 6, 6)),
+            "About": ttk.Frame(content, padding=(4, 2, 6, 6)),
+        }
+        self.dashboard_tab = self.page_frames["Dashboard"]
+        self.mapping_tab = self.page_frames["Button Mapping"]
+        self.sensitivity_tab = self.page_frames["Sensitivity"]
+        self.profiles_tab = self.page_frames["Profiles"]
+        self.settings_tab = self.page_frames["Settings"]
+        self.about_tab = self.page_frames["About"]
+        self.active_page = "Dashboard"
 
-        self.status_badge = ttk.Label(header, textvariable=self.status_var)
-        self.status_badge.pack(side="right", padx=8)
-
-        self.notebook = ttk.Notebook(outer)
-        self.notebook.pack(fill="both", expand=True)
-
-        self.dashboard_tab = ttk.Frame(self.notebook, padding=14)
-        self.mapping_tab = ttk.Frame(self.notebook, padding=8)
-        self.profiles_tab = ttk.Frame(self.notebook, padding=14)
-
-        self.notebook.add(self.dashboard_tab, text="Dashboard")
-        self.notebook.add(self.mapping_tab, text="Button Mapping")
-        self.notebook.add(self.profiles_tab, text="Profiles")
-
-        # Button Mapping contains more controls than can fit in the initial
-        # window height. Put its contents in a scrollable canvas so controls
-        # near the bottom (including Sensitivity) remain reachable.
+        # Keep the detailed mapping controls reachable at compact window sizes.
         mapping_container = ttk.Frame(self.mapping_tab)
         mapping_container.pack(fill="both", expand=True)
 
         self.mapping_canvas = tk.Canvas(
             mapping_container,
             highlightthickness=0,
-            borderwidth=0
+            borderwidth=0,
+            background=self.colors["background"],
         )
         mapping_scrollbar = ttk.Scrollbar(
             mapping_container,
@@ -170,15 +234,101 @@ class MainWindowMixin(object):
         self._build_dashboard()
         self._build_mapping_tab()
         self._build_profiles_tab()
+        self._build_sensitivity_page()
+        self._build_settings_page()
+        self._build_about_page()
+        self.status_var.trace_add("write", self._refresh_status_badge)
+        self._show_page("Dashboard")
 
-        footer = ttk.Frame(outer)
-        footer.pack(fill="x", pady=(12, 0))
-        ttk.Label(
-            footer,
-            text="Smooth response and device scan • Settings are saved to config.json",
-            style="Subtitle.TLabel"
-        ).pack(side="left")
-        ttk.Button(footer, text="Open config folder", command=self._open_config_folder).pack(side="right")
+    def _page_heading(self, parent, title, subtitle):
+        ttk.Label(parent, text=title, style="Title.TLabel").pack(anchor="w")
+        ttk.Label(parent, text=subtitle, style="Subtitle.TLabel").pack(anchor="w", pady=(3, 16))
+
+    def _build_sensitivity_page(self):
+        page = self.sensitivity_tab
+        self._page_heading(page, "Sensitivity", "Tune how analog travel becomes virtual stick movement.")
+        card = ttk.LabelFrame(page, text="RESPONSE SPEED", style="Card.TLabelframe")
+        card.pack(fill="x", pady=(2, 12))
+        ttk.Label(card, text="Live adjustment · changes apply to the running response immediately",
+                  style="Subtitle.TLabel").pack(anchor="w", pady=(1, 16))
+        value_row = ttk.Frame(card)
+        value_row.pack(fill="x", pady=(0, 8))
+        ttk.Label(value_row, text="Analog sensitivity", style="Section.TLabel").pack(side="left")
+        self.sensitivity_value_badge = tk.Label(value_row, text=str(self.sensitivity_var.get()),
+            bg=self.colors["cyan_dark"], fg=self.colors["cyan"], padx=12, pady=6,
+            font=("Segoe UI", 15, "bold"))
+        self.sensitivity_value_badge.pack(side="right")
+        self.sensitivity_value_label = self.sensitivity_value_badge
+        self.sensitivity_scale = tk.Scale(card, from_=1, to=100, orient="horizontal",
+            resolution=1, showvalue=False, highlightthickness=0, bd=0, relief="flat",
+            troughcolor=self.colors["track"], activebackground=self.colors["cyan"],
+            bg=self.colors["surface"], fg=self.colors["text"],
+            sliderrelief="flat", sliderlength=20, command=self._on_sensitivity_changed)
+        self.sensitivity_scale.pack(fill="x", pady=(2, 0))
+        self.sensitivity_scale.set(self.sensitivity_var.get())
+        bounds = ttk.Frame(card)
+        bounds.pack(fill="x", pady=(4, 12))
+        ttk.Label(bounds, text="LOW · deeper press", style="Subtitle.TLabel").pack(side="left")
+        ttk.Label(bounds, text="FAST · shorter press", style="Subtitle.TLabel").pack(side="right")
+        ttk.Button(card, text="Save Sensitivity", style="Primary.TButton",
+                   command=self._save_sensitivity).pack(anchor="e")
+        detail = ttk.LabelFrame(page, text="HOW IT FEELS", style="Card.TLabelframe")
+        detail.pack(fill="x")
+        ttk.Label(detail, text="A lower value reaches full stick movement with a deeper key press. "
+                  "A higher value reaches full movement with a shorter press.",
+                  wraplength=720, justify="left").pack(anchor="w")
+
+    def _build_settings_page(self):
+        page = self.settings_tab
+        self._page_heading(page, "Settings", "Choose which keyboard groups control each virtual stick.")
+        groups = ttk.LabelFrame(page, text="INPUT GROUPS", style="Card.TLabelframe")
+        groups.pack(fill="x", pady=(2, 12))
+        self.wasd_check = ttk.Checkbutton(groups, text="WASD  ·  Left Stick",
+            variable=self.wasd_enabled_var, command=self._save_input_groups)
+        self.wasd_check.pack(fill="x", anchor="w", pady=(2, 9))
+        self.arrows_check = ttk.Checkbutton(groups, text="Arrow Keys  ·  Right Stick",
+            variable=self.arrows_enabled_var, command=self._save_input_groups)
+        self.arrows_check.pack(fill="x", anchor="w", pady=(0, 8))
+        ttk.Label(groups, text="Disabled groups pass through as normal keyboard input.",
+                  style="Subtitle.TLabel").pack(anchor="w")
+        storage = ttk.LabelFrame(page, text="CONFIGURATION", style="Card.TLabelframe")
+        storage.pack(fill="x")
+        ttk.Label(storage, text="Profiles, mappings, scan results and sensitivity are saved in config.json.",
+                  style="Subtitle.TLabel", wraplength=700).pack(anchor="w", pady=(0, 10))
+        ttk.Button(storage, text="Open config folder", command=self._open_config_folder).pack(anchor="w")
+
+    def _build_about_page(self):
+        page = self.about_tab
+        self._page_heading(page, "About", "AJAZZ Analog Controller")
+        card = ttk.LabelFrame(page, text="APPLICATION", style="Card.TLabelframe")
+        card.pack(fill="x", pady=(2, 12))
+        ttk.Label(card, text="Keyboard to virtual Xbox controller", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(card, text="A Tkinter desktop utility for AJAZZ Hall Effect input devices.",
+                  style="Subtitle.TLabel").pack(anchor="w", pady=(5, 0))
+        ttk.Label(card, text="Version · Development build", style="Subtitle.TLabel").pack(anchor="w", pady=(10, 0))
+        device = ttk.LabelFrame(page, text="SUPPORTED INPUT", style="Card.TLabelframe")
+        device.pack(fill="x")
+        ttk.Label(device, text="AJAZZ HID · VID 0416 / PID 7372 · Raw-row sensor protocol · Interceptor keyboard capture · Virtual Xbox controller",
+                  wraplength=740, justify="left").pack(anchor="w")
+
+    def _refresh_status_badge(self, *_):
+        value = self.status_var.get().lower()
+        color = self.colors["success"] if value in ("running", "ready") else self.colors["danger"] if "error" in value else self.colors["cyan"]
+        self.status_badge.configure(fg=color)
+
+    def _show_page(self, name):
+        if name not in self.page_frames:
+            return
+        for frame in self.page_frames.values():
+            frame.grid_forget()
+        self.page_frames[name].grid(row=0, column=0, sticky="nsew")
+        self.active_page = name
+        for page_name, button in self.page_buttons.items():
+            active = page_name == name
+            button.configure(bg=self.colors["cyan_dark"] if active else self.colors["surface"],
+                             fg=self.colors["cyan"] if active else self.colors["muted"],
+                             activebackground=self.colors["raised"],
+                             activeforeground=self.colors["text"])
 
 
     def _bind_mapping_mousewheel(self, event=None):
@@ -190,11 +340,104 @@ class MainWindowMixin(object):
 
 
     def _on_mapping_mousewheel(self, event):
-        if self.notebook.select() == str(self.mapping_tab):
+        if self.active_page == "Button Mapping":
             self.mapping_canvas.yview_scroll(
                 int(-event.delta / 120),
                 "units"
             )
+
+    def _show_dialog(self, title, message, kind="info"):
+        colors = self.colors
+        dialog = tk.Toplevel(self.root)
+        dialog.title(title)
+        dialog.configure(bg=colors["surface"])
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        dialog.grab_set()
+        body = tk.Frame(dialog, bg=colors["surface"], padx=22, pady=20)
+        body.pack(fill="both", expand=True)
+        accent = colors["danger"] if kind == "error" else "#F8D775" if kind == "warning" else colors["cyan"]
+        tk.Label(body, text=title, bg=colors["surface"], fg=accent,
+                 font=("Segoe UI", 12, "bold"), anchor="w").pack(fill="x")
+        tk.Label(body, text=message, bg=colors["surface"], fg=colors["text"],
+                 font=("Segoe UI", 9), justify="left", wraplength=420,
+                 anchor="w").pack(fill="x", pady=(10, 18))
+        tk.Button(body, text="OK", command=dialog.destroy, bg=colors["cyan_dark"],
+                  fg=colors["cyan"], activebackground=colors["raised"],
+                  activeforeground=colors["text"], relief="flat", padx=18,
+                  pady=7, cursor="hand2").pack(anchor="e")
+        dialog.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - dialog.winfo_width()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - dialog.winfo_height()) // 2
+        dialog.geometry(f"+{max(0, x)}+{max(0, y)}")
+        dialog.wait_window()
+
+    def _confirm_dialog(self, title, message):
+        colors = self.colors
+        result = {"value": False}
+        dialog = tk.Toplevel(self.root)
+        dialog.title(title)
+        dialog.configure(bg=colors["surface"])
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        dialog.grab_set()
+        body = tk.Frame(dialog, bg=colors["surface"], padx=22, pady=20)
+        body.pack(fill="both", expand=True)
+        tk.Label(body, text=title, bg=colors["surface"], fg=colors["cyan"],
+                 font=("Segoe UI", 12, "bold"), anchor="w").pack(fill="x")
+        tk.Label(body, text=message, bg=colors["surface"], fg=colors["text"],
+                 justify="left", wraplength=420, anchor="w").pack(fill="x", pady=(10, 18))
+        actions = tk.Frame(body, bg=colors["surface"])
+        actions.pack(anchor="e")
+        tk.Button(actions, text="Cancel", command=dialog.destroy, bg=colors["raised"],
+                  fg=colors["muted"], relief="flat", padx=14, pady=7).pack(side="left", padx=(0, 8))
+        def accept():
+            result["value"] = True
+            dialog.destroy()
+        tk.Button(actions, text="Continue", command=accept, bg=colors["cyan_dark"],
+                  fg=colors["cyan"], relief="flat", padx=14, pady=7).pack(side="left")
+        dialog.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - dialog.winfo_width()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - dialog.winfo_height()) // 2
+        dialog.geometry(f"+{max(0, x)}+{max(0, y)}")
+        dialog.wait_window()
+        return result["value"]
+
+    def _prompt_dialog(self, title, prompt):
+        colors = self.colors
+        result = {"value": None}
+        dialog = tk.Toplevel(self.root)
+        dialog.title(title)
+        dialog.configure(bg=colors["surface"])
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        dialog.grab_set()
+        body = tk.Frame(dialog, bg=colors["surface"], padx=22, pady=20)
+        body.pack(fill="both", expand=True)
+        tk.Label(body, text=title, bg=colors["surface"], fg=colors["cyan"],
+                 font=("Segoe UI", 12, "bold"), anchor="w").pack(fill="x")
+        tk.Label(body, text=prompt, bg=colors["surface"], fg=colors["text"],
+                 anchor="w").pack(fill="x", pady=(10, 7))
+        entry = tk.Entry(body, bg=colors["raised"], fg=colors["text"],
+                         insertbackground=colors["cyan"], relief="flat")
+        entry.pack(fill="x", ipady=7)
+        actions = tk.Frame(body, bg=colors["surface"])
+        actions.pack(anchor="e", pady=(16, 0))
+        tk.Button(actions, text="Cancel", command=dialog.destroy, bg=colors["raised"],
+                  fg=colors["muted"], relief="flat", padx=14, pady=7).pack(side="left", padx=(0, 8))
+        def accept():
+            result["value"] = entry.get()
+            dialog.destroy()
+        tk.Button(actions, text="Create", command=accept, bg=colors["cyan_dark"],
+                  fg=colors["cyan"], relief="flat", padx=14, pady=7).pack(side="left")
+        entry.bind("<Return>", lambda _event: accept())
+        dialog.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - dialog.winfo_width()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - dialog.winfo_height()) // 2
+        dialog.geometry(f"+{max(0, x)}+{max(0, y)}")
+        entry.focus_set()
+        dialog.wait_window()
+        return result["value"]
 
 
     def _poll_queue(self):
@@ -237,12 +480,12 @@ class MainWindowMixin(object):
                 elif kind == "scan_done":
                     self.scan_status_var.set(payload)
                     self._update_primary_action()
-                    messagebox.showinfo("Scan complete", payload)
+                    self._show_dialog("Scan complete", payload)
 
                 elif kind == "scan_error":
                     self.scan_status_var.set("Scan failed")
                     self._update_primary_action()
-                    messagebox.showerror("Scan failed", payload)
+                    self._show_dialog("Scan failed", payload, "error")
 
                 elif kind == "scan_finished":
                     self.scan_active = False
@@ -253,7 +496,7 @@ class MainWindowMixin(object):
 
                 elif kind == "error":
                     self.status_var.set("Error")
-                    messagebox.showerror("Controller error", payload)
+                    self._show_dialog("Controller error", payload, "error")
 
                 elif kind == "stopped":
                     self.running = False
@@ -287,12 +530,12 @@ class MainWindowMixin(object):
         try:
             os.startfile(str(CONFIG_PATH.parent))
         except Exception as exc:
-            messagebox.showerror("Open folder", str(exc))
+            self._show_dialog("Open folder", str(exc), "error")
 
 
     def _on_close(self):
         if self.running:
-            if not messagebox.askyesno(
+            if not self._confirm_dialog(
                 "Exit",
                 "Controller is running. Stop it and close the application?"
             ):
@@ -308,3 +551,4 @@ class MainWindowMixin(object):
             self.root.after(100, self._wait_for_worker_close)
         else:
             self.root.destroy()
+

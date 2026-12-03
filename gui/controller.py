@@ -4,7 +4,7 @@ import statistics
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog
+from tkinter import ttk
 import hid
 import vgamepad as vg
 from interceptor_keyboard_mouse import Client
@@ -24,21 +24,22 @@ class ControllerMixin(object):
 
         profile = self.selected_profile.get()
         if profile not in self.config_data["profiles"]:
-            messagebox.showerror("Profile error", "Select a valid profile.")
+            self._show_dialog("Profile error", "Select a valid profile.", "error")
             return
 
         enabled_keys = set(self._enabled_inputs())
         if not enabled_keys:
-            messagebox.showwarning("No input groups", "Enable WASD or Arrow Keys before starting.")
+            self._show_dialog("No input groups", "Enable WASD or Arrow Keys before starting.", "warning")
             return
 
         if not self._has_complete_scan():
             self._update_primary_action()
             missing = self._missing_scan_inputs()
             details = ", ".join(missing) if missing else "keyboard device information"
-            messagebox.showwarning(
+            self._show_dialog(
                 "Scan required",
-                f"Automatic Scan is required before starting. Missing: {details}."
+                f"Automatic Scan is required before starting. Missing: {details}.",
+                "warning"
             )
             return
 
@@ -256,3 +257,4 @@ class ControllerMixin(object):
                     pass
 
             self.ui_queue.put(("stopped", None))
+

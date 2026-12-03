@@ -4,7 +4,7 @@ import statistics
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog
+from tkinter import ttk
 import hid
 import vgamepad as vg
 from interceptor_keyboard_mouse import Client
@@ -21,21 +21,22 @@ class ProfilesMixin(object):
     def _build_profiles_tab(self):
         tab = self.profiles_tab
 
-        ttk.Label(tab, text="Manage controller profiles", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(
-            tab,
-            text="Create separate mappings for different games or control schemes.",
-            style="Subtitle.TLabel"
-        ).pack(anchor="w", pady=(3, 14))
+        self._page_heading(tab, "Profiles", "Keep separate key mappings for different games and control schemes.")
 
-        self.profile_list = tk.Listbox(tab, height=12, exportselection=False)
+        self.profile_list = tk.Listbox(tab, height=12, exportselection=False,
+            bg=self.colors["surface"], fg=self.colors["text"],
+            selectbackground=self.colors["cyan_dark"], selectforeground=self.colors["cyan"],
+            highlightthickness=1, highlightbackground=self.colors["border"],
+            relief="flat", font=("Segoe UI", 10))
         self.profile_list.pack(fill="both", expand=True)
 
         buttons = ttk.Frame(tab)
         buttons.pack(fill="x", pady=12)
-        ttk.Button(buttons, text="Create Custom Profile", command=self._create_profile).pack(side="left")
-        ttk.Button(buttons, text="Delete Selected", command=self._delete_profile).pack(side="left", padx=8)
-        ttk.Button(buttons, text="Set Active", command=self._activate_list_profile).pack(side="left")
+        for column in range(3):
+            buttons.grid_columnconfigure(column, weight=1, uniform="profile-actions")
+        ttk.Button(buttons, text="Create Profile", command=self._create_profile).grid(row=0, column=0, sticky="ew", padx=(0, 5))
+        ttk.Button(buttons, text="Delete Selected", command=self._delete_profile).grid(row=0, column=1, sticky="ew", padx=5)
+        ttk.Button(buttons, text="Set Active", style="Primary.TButton", command=self._activate_list_profile).grid(row=0, column=2, sticky="ew", padx=(5, 0))
 
 
     def _refresh_profile_list(self):
@@ -92,12 +93,12 @@ class ProfilesMixin(object):
         self.profile_label_var.set(name)
         self._persist_config()
         self._refresh_profile_list()
-        messagebox.showinfo("Mapping saved", f"Mapping for '{name}' has been saved.")
+        self._show_dialog("Mapping saved", f"Mapping for '{name}' has been saved.")
 
 
     def _reset_profile(self):
         name = self.mapping_profile.get()
-        if not messagebox.askyesno("Reset profile", f"Reset '{name}' to its default mapping?"):
+        if not self._confirm_dialog("Reset profile", f"Reset '{name}' to its default mapping?"):
             return
 
         defaults = DEFAULT_CONFIG["profiles"].get(name)
@@ -109,14 +110,14 @@ class ProfilesMixin(object):
 
 
     def _create_profile(self):
-        name = simpledialog.askstring("Create profile", "Enter a name for the new profile:", parent=self.root)
+        name = self._prompt_dialog("Create profile", "Enter a name for the new profile:")
         if not name:
             return
         name = name.strip()
         if not name:
             return
         if name in self.config_data["profiles"]:
-            messagebox.showerror("Profile exists", "A profile with that name already exists.")
+            self._show_dialog("Profile exists", "A profile with that name already exists.", "error")
             return
 
         source = self.selected_profile.get()
@@ -131,13 +132,13 @@ class ProfilesMixin(object):
     def _delete_profile(self):
         selection = self.profile_list.curselection()
         if not selection:
-            messagebox.showinfo("Select profile", "Select a profile to delete.")
+            self._show_dialog("Select profile", "Select a profile to delete.")
             return
         name = self.profile_list.get(selection[0]).replace("  (active)", "")
         if len(self.config_data["profiles"]) <= 1:
-            messagebox.showwarning("Cannot delete", "At least one profile must remain.")
+            self._show_dialog("Cannot delete", "At least one profile must remain.", "warning")
             return
-        if not messagebox.askyesno("Delete profile", f"Delete profile '{name}'?"):
+        if not self._confirm_dialog("Delete profile", f"Delete profile '{name}'?"):
             return
 
         del self.config_data["profiles"][name]
@@ -168,4 +169,5 @@ class ProfilesMixin(object):
             self.config_data["active_profile"] = self.selected_profile.get()
             save_config(self.config_data)
         except Exception as exc:
-            messagebox.showerror("Save failed", str(exc))
+            self._show_dialog("Save failed", str(exc), "error")
+

@@ -12,6 +12,7 @@ class DashboardMixin(object):
             self.dashboard_container,
             highlightthickness=0,
             borderwidth=0,
+            background=self.colors["background"],
         )
         self.dashboard_scrollbar = ttk.Scrollbar(
             self.dashboard_container,
@@ -48,6 +49,7 @@ class DashboardMixin(object):
         )
 
         tab = self.dashboard_content
+        self._page_heading(tab, "Dashboard", "Live device status and virtual controller output.")
 
         top = ttk.Frame(tab)
         top.pack(fill="x")
@@ -134,8 +136,8 @@ class DashboardMixin(object):
                 width=9,
                 height=2,
                 font=("Segoe UI", 9, "bold"),
-                bg="#3B475A",
-                fg="#CBD5E1",
+                bg="#202E3A",
+                fg="#8EA2B3",
                 relief="flat",
                 bd=0,
             )
@@ -156,7 +158,7 @@ class DashboardMixin(object):
             visual_card,
             height=520,
             width=1,
-            background="#0B1220",
+            background="#0B0F14",
             highlightthickness=0,
             bd=0,
         )
@@ -199,7 +201,7 @@ class DashboardMixin(object):
         self.root.unbind_all("<MouseWheel>")
 
     def _on_dashboard_mousewheel(self, event):
-        if self.notebook.select() == str(self.dashboard_tab):
+        if self.active_page == "Dashboard":
             self.dashboard_scroll_canvas.yview_scroll(
                 int(-event.delta / 120), "units"
             )
@@ -234,12 +236,12 @@ class DashboardMixin(object):
             return
         self.scan_step_states[key] = state
         palette = {
-            "OFF": ("#303B4D", "#9CA3AF"),
-            "WAITING": ("#3B475A", "#CBD5E1"),
-            "PRESS NOW": ("#A16207", "#FFFBEB"),
-            "HOLD": ("#1D4ED8", "#EFF6FF"),
-            "DONE": ("#166534", "#F0FDF4"),
-            "SAVED": ("#334155", "#E2E8F0"),
+            "OFF": ("#202832", "#718392"),
+            "WAITING": ("#202E3A", "#A8BAC7"),
+            "PRESS NOW": ("#4B3D1A", "#F8D775"),
+            "HOLD": ("#123C49", "#31D7F5"),
+            "DONE": ("#153C36", "#48D6B0"),
+            "SAVED": ("#263544", "#C4D2DC"),
         }
         background, foreground = palette.get(state, palette["WAITING"])
         self.scan_step_labels[key].configure(
@@ -466,7 +468,7 @@ class DashboardMixin(object):
 
         # Header status
         text(34, 25, "VIRTUAL XINPUT OUTPUT", "#8FA4BE", 9, True, "w")
-        text(966, 25, self.selected_profile.get().upper(), "#60A5FA", 9, True, "e")
+        text(966, 25, self.selected_profile.get().upper(), "#31D7F5", 9, True, "e")
 
         # Left and right stick telemetry
         stick_specs = (
@@ -478,7 +480,7 @@ class DashboardMixin(object):
             cx = (x1 + x2) / 2
             cy = 207
             radius = 82
-            state_color = "#34D399" if enabled else "#64748B"
+            state_color = "#31D7F5" if enabled else "#718392"
             text(x2 - 18, 77, "ACTIVE" if enabled else "DISABLED",
                  state_color, 8, True, "e")
 
@@ -500,10 +502,10 @@ class DashboardMixin(object):
             text(cx - radius - 16, cy, "L", "#71839A", 7, True)
             text(cx + radius + 16, cy, "R", "#71839A", 7, True)
 
-            circle(knob_x, knob_y, 12, "#34D399" if enabled else "#475569",
-                   "#D1FAE5" if enabled else "#64748B", 2)
+            circle(knob_x, knob_y, 12, "#31D7F5" if enabled else "#263544",
+                   "#C5F7FF" if enabled else "#718392", 2)
             text(cx, 315, f"X {raw_x:+.2f}     Y {raw_y:+.2f}",
-                 "#C9D7E8" if enabled else "#718096", 9, True)
+                 "#C9D7E8" if enabled else "#718392", 9, True)
 
         # Button outputs remain separate from the compact trigger meters below.
         panel(672, 58, 968, 330, "BUTTON OUTPUTS", "LIVE MAPPED BUTTONS")
@@ -516,17 +518,17 @@ class DashboardMixin(object):
         for name, (cx, cy) in zip(button_names, button_positions):
             mapped = name in mapping.values()
             active = output_values.get(name, 0.0) >= 0.5
-            fill = "#16A34A" if active else "#26364B" if mapped else "#172233"
-            outline = "#86EFAC" if active else "#52657D" if mapped else "#344155"
+            fill = "#123C49" if active else "#263544" if mapped else "#17212B"
+            outline = "#31D7F5" if active else "#52687A" if mapped else "#344553"
             circle(cx, cy, 15, fill, outline, 1)
-            text(cx, cy, name, "#F0FDF4" if active else "#C9D7E8" if mapped else "#718096",
+            text(cx, cy, name, "#C5F7FF" if active else "#C9D7E8" if mapped else "#718392",
                  8, True)
             text(cx, cy + 25, "ON" if active else "READY" if mapped else "OFF",
-                 "#86EFAC" if active else "#8FA4BE" if mapped else "#64748B", 7, True)
+                 "#31D7F5" if active else "#8FA4BE" if mapped else "#718392", 7, True)
 
         # Physical keyboard analog travel, shown separately from mapped output.
         text(34, 365, "INPUT LEVEL", "#8FA4BE", 9, True, "w")
-        text(966, 365, "0–100% ANALOG TRAVEL", "#647D99", 8, False, "e")
+        text(966, 365, "0–100% ANALOG TRAVEL", "#8299AC", 8, False, "e")
 
         # Keep each key group in a compact vertical list so WASD and arrows
         # remain easy to compare at the same time.
@@ -551,9 +553,9 @@ class DashboardMixin(object):
                 if value > 0:
                     rect(x1 + 35, y1 + 3,
                          x1 + 35 + 294 * max(0.0, min(1.0, value)), y1 + 10,
-                         "#34D399" if active else "#64748B", "", 0)
+                         "#31D7F5" if active else "#718392", "", 0)
                 text(x1 + 350, y1 + 7, f"{value * 100:3.0f}%",
-                     "#6EE7B7" if active else "#718096", 8, True, "e")
+                     "#91F0FF" if active else "#718392", 8, True, "e")
 
         # Triggers keep their own compact meter pair beside the key columns.
         trigger_x = 844
@@ -563,15 +565,15 @@ class DashboardMixin(object):
             mapped = trigger in mapping.values()
             value = self._read_axis(trigger) if mapped else 0.0
             text(trigger_x, y1 + 7, trigger,
-                 "#DCE7F5" if mapped else "#718096", 8, True, "w")
+                 "#DCE7F5" if mapped else "#718392", 8, True, "w")
             rect(trigger_x + 27, y1 + 2, trigger_x + 104, y1 + 11,
                  "#1D2A3B", "#2B3C52", 1)
             if mapped and value > 0:
                 rect(trigger_x + 28, y1 + 3,
                      trigger_x + 28 + 75 * max(0.0, min(1.0, value)),
-                     y1 + 10, "#38BDF8", "", 0)
+                     y1 + 10, "#31D7F5", "", 0)
             text(966, y1 + 7, f"{value * 100:3.0f}%" if mapped else "OFF",
-                 "#A9C4DE" if mapped else "#64748B", 7, True, "e")
+                 "#A9C4DE" if mapped else "#718392", 7, True, "e")
 
         text(500, 510, "Stick dots show virtual axis position • Key bars show analog switch travel",
              "#71839A", 8, False)
@@ -597,3 +599,4 @@ class DashboardMixin(object):
         )
         value_label.pack(side="right")
         setattr(self, f"bar_{key}", bar)
+
