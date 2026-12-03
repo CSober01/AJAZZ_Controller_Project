@@ -233,15 +233,18 @@ class MainWindowMixin(object):
 
                 elif kind == "scan_done":
                     self.scan_status_var.set(payload)
+                    self._update_primary_action()
                     messagebox.showinfo("Scan complete", payload)
 
                 elif kind == "scan_error":
                     self.scan_status_var.set("Scan failed")
+                    self._update_primary_action()
                     messagebox.showerror("Scan failed", payload)
 
                 elif kind == "scan_finished":
                     self.scan_button.configure(state="normal")
                     self.scan_cancel_button.configure(state="disabled")
+                    self._update_primary_action()
 
                 elif kind == "error":
                     self.status_var.set("Error")
@@ -250,8 +253,8 @@ class MainWindowMixin(object):
                 elif kind == "stopped":
                     self.running = False
                     self.status_var.set("Stopped")
-                    self.start_button.configure(state="normal")
                     self.stop_button.configure(state="disabled")
+                    self._update_primary_action()
                     self.wasd_check.configure(state="normal")
                     self.arrows_check.configure(state="normal")
                     self.sensor_var.set("Not connected")
