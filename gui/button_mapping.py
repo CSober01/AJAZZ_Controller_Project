@@ -198,7 +198,7 @@ class ButtonMappingMixin(object):
         else:
             button.configure(text="Scan Keys + Analog", command=self._start_scan)
 
-        if self.scan_thread and self.scan_thread.is_alive():
+        if getattr(self, "scan_active", False):
             button.configure(state="disabled")
         elif not self._enabled_inputs():
             button.configure(state="disabled")
@@ -243,6 +243,7 @@ class ButtonMappingMixin(object):
             messagebox.showwarning("No input groups", "Enable WASD or Arrow Keys before scanning.")
             return
         self.scan_cancel.clear()
+        self.scan_active = True
         self.scan_button.configure(state="disabled")
         self.scan_cancel_button.configure(state="normal")
         self.start_button.configure(state="disabled")
