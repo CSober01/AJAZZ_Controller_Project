@@ -113,12 +113,58 @@ class MainWindowMixin(object):
         self.notebook.pack(fill="both", expand=True)
 
         self.dashboard_tab = ttk.Frame(self.notebook, padding=14)
-        self.mapping_tab = ttk.Frame(self.notebook, padding=14)
+        self.mapping_tab = ttk.Frame(self.notebook, padding=8)
         self.profiles_tab = ttk.Frame(self.notebook, padding=14)
 
         self.notebook.add(self.dashboard_tab, text="Dashboard")
         self.notebook.add(self.mapping_tab, text="Button Mapping")
         self.notebook.add(self.profiles_tab, text="Profiles")
+
+        # Button Mapping contains more controls than can fit in the initial
+        # window height. Put its contents in a scrollable canvas so controls
+        # near the bottom (including Sensitivity) remain reachable.
+        mapping_container = ttk.Frame(self.mapping_tab)
+        mapping_container.pack(fill="both", expand=True)
+
+        self.mapping_canvas = tk.Canvas(
+            mapping_container,
+            highlightthickness=0,
+            borderwidth=0
+        )
+        mapping_scrollbar = ttk.Scrollbar(
+            mapping_container,
+            orient="vertical",
+            command=self.mapping_canvas.yview
+        )
+        self.mapping_canvas.configure(yscrollcommand=mapping_scrollbar.set)
+
+        mapping_scrollbar.pack(side="right", fill="y")
+        self.mapping_canvas.pack(side="left", fill="both", expand=True)
+
+        self.mapping_content = ttk.Frame(self.mapping_canvas)
+        self.mapping_canvas_window = self.mapping_canvas.create_window(
+            (0, 0),
+            window=self.mapping_content,
+            anchor="nw"
+        )
+
+        self.mapping_content.bind(
+            "<Configure>",
+            lambda event: self.mapping_canvas.configure(
+                scrollregion=self.mapping_canvas.bbox("all")
+            )
+        )
+        self.mapping_canvas.bind(
+            "<Configure>",
+            lambda event: self.mapping_canvas.itemconfigure(
+                self.mapping_canvas_window,
+                width=event.width
+            )
+        )
+
+        # Windows mouse-wheel scrolling while the pointer is over this tab.
+        self.mapping_canvas.bind("<Enter>", self._bind_mapping_mousewheel)
+        self.mapping_canvas.bind("<Leave>", self._unbind_mapping_mousewheel)
 
         self._build_dashboard()
         self._build_mapping_tab()
@@ -132,6 +178,22 @@ class MainWindowMixin(object):
             style="Subtitle.TLabel"
         ).pack(side="left")
         ttk.Button(footer, text="Open config folder", command=self._open_config_folder).pack(side="right")
+
+
+    def _bind_mapping_mousewheel(self, event=None):
+        self.root.bind_all("<MouseWheel>", self._on_mapping_mousewheel)
+
+
+    def _unbind_mapping_mousewheel(self, event=None):
+        self.root.unbind_all("<MouseWheel>")
+
+
+    def _on_mapping_mousewheel(self, event):
+        if self.notebook.select() == str(self.mapping_tab):
+            self.mapping_canvas.yview_scroll(
+                int(-event.delta / 120),
+                "units"
+            )
 
 
     def _poll_queue(self):
