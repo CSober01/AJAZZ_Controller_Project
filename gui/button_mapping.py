@@ -19,7 +19,7 @@ from core.blocker import blocker_loop
 
 class ButtonMappingMixin(object):
     def _build_mapping_tab(self):
-        tab = self.mapping_tab
+        tab = self.mapping_content
 
         ttk.Label(tab, text="Edit the output assigned to each physical key.").pack(anchor="w")
         ttk.Label(
