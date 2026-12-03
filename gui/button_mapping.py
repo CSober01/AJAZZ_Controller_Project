@@ -163,7 +163,47 @@ class ButtonMappingMixin(object):
             "arrows": bool(self.arrows_enabled_var.get()),
         }
         self._persist_config()
+        self._update_primary_action()
 
+
+
+    def _missing_scan_inputs(self):
+        sensors = self.config_data.get("key_sensors", {})
+        scan_codes = self.config_data.get("blocked_scan_codes", {})
+        missing = []
+        for key in self._enabled_inputs():
+            if not isinstance(sensors.get(key), dict) or scan_codes.get(key) is None:
+                missing.append(key)
+        return missing
+
+
+    def _has_complete_scan(self):
+        if self.config_data.get("scan_completed") is not True:
+            return False
+        if not self._enabled_inputs() or self._missing_scan_inputs():
+            return False
+        device = self.config_data.get("sensor_device", {})
+        return isinstance(device, dict) and all(
+            device.get(field) is not None
+            for field in ("vid", "pid", "usage_page", "usage")
+        )
+
+
+    def _update_primary_action(self):
+        button = getattr(self, "start_button", None)
+        if button is None:
+            return
+        if self._has_complete_scan():
+            button.configure(text="Start Controller", command=self.start_controller)
+        else:
+            button.configure(text="Scan Keys + Analog", command=self._start_scan)
+
+        if self.scan_thread and self.scan_thread.is_alive():
+            button.configure(state="disabled")
+        elif not self._enabled_inputs():
+            button.configure(state="disabled")
+        elif not self.running:
+            button.configure(state="normal")
 
     def _enabled_inputs(self):
         enabled = []
@@ -205,6 +245,7 @@ class ButtonMappingMixin(object):
         self.scan_cancel.clear()
         self.scan_button.configure(state="disabled")
         self.scan_cancel_button.configure(state="normal")
+        self.start_button.configure(state="disabled")
         self.scan_status_var.set("Initializing scanner...")
         self.scan_thread = threading.Thread(target=self._scan_worker, daemon=True)
         self.scan_thread.start()
@@ -235,14 +276,17 @@ class ButtonMappingMixin(object):
 
             client = Client()
             client.initialize()
-            devices = client.devices()
             vendor_id = int(chosen.get("vendor_id", 0))
             product_id = int(chosen.get("product_id", 0))
-            hardware_prefix = f"VID_{vendor_id:04X}&PID_{product_id:04X}"
-            tokens = {
-                item.token for item in devices
-                if hardware_prefix in normalize_hardware_id(getattr(item, "hardware_id", ""))
-            }
+            from core.interceptor import wait_for_matching_devices
+            tokens = wait_for_matching_devices(
+                client,
+                vendor_id,
+                product_id,
+                timeout=12.0,
+                interval=0.25,
+                stop_event=self.scan_cancel,
+            )
             if not tokens:
                 raise RuntimeError(
                     "The analog HID device was found, but Interceptor could not match its physical keyboard. "
@@ -325,6 +369,7 @@ class ButtonMappingMixin(object):
                     "usage_page": int(chosen.get("usage_page", 0xFF1B)),
                     "usage": int(chosen.get("usage", 0x0091)),
                 }
+                self.config_data["scan_completed"] = True
                 save_config(self.config_data)
                 self.ui_queue.put(("scan_done", "Scan complete. Key codes and analog sensor positions saved."))
             else:
