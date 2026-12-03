@@ -93,9 +93,11 @@ class ControllerMixin(object):
 
         try:
             # Interceptor capture
-            interceptor = Client()
-            interceptor.initialize()
-            from core.interceptor import wait_for_matching_devices
+            from core.interceptor import (
+                create_initialized_client,
+                wait_for_matching_devices,
+            )
+            interceptor = create_initialized_client(Client, attempts=2)
             target_tokens = wait_for_matching_devices(
                 interceptor,
                 sensor_device["vid"],
