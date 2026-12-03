@@ -41,16 +41,7 @@ BUTTON_THRESHOLD = 0.50
 INPUTS = ("W", "S", "A", "D", "UP", "DOWN", "LEFT", "RIGHT")
 
 
-KEY_CONFIG = {
-    "W": {"row": 3, "col": 2, "released": 2327, "pressed": 1398, "deadzone": 0.04},
-    "A": {"row": 4, "col": 2, "released": 2232, "pressed": 1292, "deadzone": 0.04},
-    "S": {"row": 4, "col": 3, "released": 2320, "pressed": 1313, "deadzone": 0.04},
-    "D": {"row": 4, "col": 4, "released": 2246, "pressed": 1293, "deadzone": 0.04},
-    "UP": {"row": 5, "col": 14, "released": 2296, "pressed": 1314, "deadzone": 0.04},
-    "DOWN": {"row": 6, "col": 14, "released": 2282, "pressed": 1279, "deadzone": 0.04},
-    "LEFT": {"row": 6, "col": 13, "released": 2182, "pressed": 1263, "deadzone": 0.04},
-    "RIGHT": {"row": 6, "col": 15, "released": 2205, "pressed": 1263, "deadzone": 0.04},
-}
+KEY_CONFIG = {}  # Calibration is populated only by Automatic Scan.
 
 
 OUTPUT_CHOICES = [
@@ -91,9 +82,8 @@ DEFAULT_CONFIG = {
     },
     "enabled_groups": {"wasd": True, "arrows": True},
     "analog_sensitivity": 50,
+    "scan_completed": False,
     "key_sensors": {},
-    "blocked_scan_codes": {"W": 17, "S": 31, "A": 30, "D": 32,
-                            "UP": 72, "DOWN": 80, "LEFT": 75, "RIGHT": 77},
-    "sensor_device": {"vid": 0x0416, "pid": 0x7372,
-                      "usage_page": 0xFF1B, "usage": 0x0091},
+    "blocked_scan_codes": {},
+    "sensor_device": {},
 }
