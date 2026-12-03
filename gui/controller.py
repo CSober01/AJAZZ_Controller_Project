@@ -27,22 +27,33 @@ class ControllerMixin(object):
             messagebox.showerror("Profile error", "Select a valid profile.")
             return
 
-        self._persist_config()
-        mapping = dict(self.config_data["profiles"][profile])
-        sensor_config = {key: dict(value) for key, value in KEY_CONFIG.items()}
-        for key, value in self.config_data.get("key_sensors", {}).items():
-            if key in sensor_config and isinstance(value, dict):
-                sensor_config[key] = dict(value)
-        self.runtime_sensitivity["value"] = int(self.sensitivity_var.get())
-        sensor_device = dict(self.config_data.get("sensor_device", DEFAULT_CONFIG["sensor_device"]))
         enabled_keys = set(self._enabled_inputs())
-        blocked_scan_codes = {
-            key: int(value) for key, value in self.config_data.get("blocked_scan_codes", {}).items()
-            if key in enabled_keys
-        }
         if not enabled_keys:
             messagebox.showwarning("No input groups", "Enable WASD or Arrow Keys before starting.")
             return
+
+        if not self._has_complete_scan():
+            self._update_primary_action()
+            missing = self._missing_scan_inputs()
+            details = ", ".join(missing) if missing else "keyboard device information"
+            messagebox.showwarning(
+                "Scan required",
+                f"Automatic Scan is required before starting. Missing: {details}."
+            )
+            return
+
+        self._persist_config()
+        mapping = dict(self.config_data["profiles"][profile])
+        sensor_config = {
+            key: dict(self.config_data["key_sensors"][key])
+            for key in enabled_keys
+        }
+        self.runtime_sensitivity["value"] = int(self.sensitivity_var.get())
+        sensor_device = dict(self.config_data["sensor_device"])
+        blocked_scan_codes = {
+            key: int(self.config_data["blocked_scan_codes"][key])
+            for key in enabled_keys
+        }
 
         self.stop_event = threading.Event()
         self.runtime_errors = queue.Queue()
@@ -83,17 +94,24 @@ class ControllerMixin(object):
         try:
             # Interceptor capture
             interceptor = Client()
-            capture = interceptor.initialize()
-            devices = interceptor.devices()
+            interceptor.initialize()
+            from core.interceptor import wait_for_matching_devices
+            target_tokens = wait_for_matching_devices(
+                interceptor,
+                sensor_device["vid"],
+                sensor_device["pid"],
+                timeout=12.0,
+                interval=0.25,
+                stop_event=stop_event,
+            )
 
-            hardware_prefix = f"VID_{int(sensor_device['vid']):04X}&PID_{int(sensor_device['pid']):04X}"
-            target_tokens = {
-                item.token for item in devices
-                if hardware_prefix in normalize_hardware_id(getattr(item, "hardware_id", ""))
-            }
-
+            if stop_event.is_set():
+                return
             if not target_tokens:
-                raise RuntimeError("Selected analog keyboard was not found in Interceptor")
+                raise RuntimeError(
+                    "The keyboard did not appear in Interceptor after waiting 12 seconds. "
+                    "Check the Interceptor driver and USB connection, then try again."
+                )
 
             self.ui_queue.put(("status", ("interceptor", f"Ready ({len(target_tokens)} device)")))
 
@@ -105,15 +123,29 @@ class ControllerMixin(object):
             blocker_thread.start()
 
             # Sensor HID
-            hid_devices = hid.enumerate(int(sensor_device["vid"]), int(sensor_device["pid"]))
-            target = next(
-                (item for item in hid_devices
-                 if item.get("usage_page") == int(sensor_device["usage_page"])
-                 and item.get("usage") == int(sensor_device["usage"])),
-                None
-            )
+            target = None
+            sensor_deadline = time.monotonic() + 8.0
+            while not stop_event.is_set() and time.monotonic() < sensor_deadline:
+                hid_devices = hid.enumerate(
+                    int(sensor_device["vid"]),
+                    int(sensor_device["pid"])
+                )
+                target = next(
+                    (item for item in hid_devices
+                     if item.get("usage_page") == int(sensor_device["usage_page"])
+                     and item.get("usage") == int(sensor_device["usage"])),
+                    None
+                )
+                if target is not None:
+                    break
+                time.sleep(0.25)
+
+            if stop_event.is_set():
+                return
             if target is None:
-                raise RuntimeError("No compatible Hall Effect analog sensor interface was found")
+                raise RuntimeError(
+                    "The analog sensor interface was not found after waiting 8 seconds."
+                )
 
             hid_device = hid.device()
             hid_device.open_path(target["path"])
