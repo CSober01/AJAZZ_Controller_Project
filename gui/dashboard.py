@@ -41,10 +41,11 @@ class DashboardMixin(object):
         action_card.pack(side="left", fill="both", expand=True, padx=(8, 0))
 
         self.start_button = ttk.Button(
-            action_card, text="Start Controller",
-            style="Primary.TButton", command=self.start_controller
+            action_card, text="Scan Keys + Analog",
+            style="Primary.TButton", command=self._start_scan
         )
         self.start_button.pack(fill="x", pady=(3, 6))
+        self._update_primary_action()
 
         self.stop_button = ttk.Button(
             action_card, text="Stop Controller",
