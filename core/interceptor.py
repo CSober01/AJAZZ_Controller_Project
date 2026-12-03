@@ -1,6 +1,28 @@
 import time
 
 
+def create_initialized_client(client_factory, attempts=2, retry_delay=0.75):
+    """Create and initialize a fresh Interceptor client, retrying transient startup errors."""
+    last_error = None
+    for attempt in range(max(1, int(attempts))):
+        client = client_factory()
+        try:
+            client.initialize()
+            return client
+        except Exception as exc:
+            last_error = exc
+            try:
+                client.close()
+            except Exception:
+                pass
+            if attempt + 1 < attempts:
+                time.sleep(retry_delay)
+
+    raise RuntimeError(
+        f"Could not initialize Interceptor after {attempts} attempts: {last_error}"
+    ) from last_error
+
+
 def wait_for_matching_devices(
     client,
     vendor_id,
